@@ -945,6 +945,7 @@ async function loadItemsForOrders(orderIds){
   // A single large `.in(...)` request creates an oversized URL once purchase
   // order history grows. Small parallel batches stay fast and reliable.
   const batchSize = 100;
+  const pageSize = 1000;
   const batches = [];
   for(let i=0;i<orderIds.length;i+=batchSize){
     batches.push(orderIds.slice(i,i+batchSize));
@@ -956,13 +957,17 @@ async function loadItemsForOrders(orderIds){
   async function worker(){
     while(nextBatch < batches.length){
       const ids = batches[nextBatch++];
-      const {data,error} = await sb
-        .from("purchase_order_item_details")
-        .select("*")
-        .in("purchase_order_id",ids)
-        .order("id",{ascending:true});
-      if(error) throw error;
-      results.push(...(data||[]));
+      for(let from=0;;from+=pageSize){
+        const {data,error} = await sb
+          .from("purchase_order_item_details")
+          .select("*")
+          .in("purchase_order_id",ids)
+          .order("id",{ascending:true})
+          .range(from,from+pageSize-1);
+        if(error) throw error;
+        results.push(...(data||[]));
+        if(!data || data.length<pageSize) break;
+      }
     }
   }
   await Promise.all(Array.from({length:workerCount},worker));
@@ -1026,14 +1031,19 @@ async function loadReport(){
     const statusFilter = document.getElementById("statusFilter").value;
     const pendingFilter = document.getElementById("pendingFilter").value;
 
-    let q = sb.from("purchase_order_details").select("*")
-      .order("order_date",{ascending:false})
-      .order("id",{ascending:false});
-    if(from) q = q.gte("order_date",from);
-    if(to) q = q.lte("order_date",to);
-
-    const {data:orders,error:orderErr} = await q;
-    if(orderErr) throw orderErr;
+    const orders = [];
+    const pageSize = 1000;
+    for(let offset=0;;offset+=pageSize){
+      let query = sb.from("purchase_order_details").select("*")
+        .order("order_date",{ascending:false})
+        .order("id",{ascending:false});
+      if(from) query = query.gte("order_date",from);
+      if(to) query = query.lte("order_date",to);
+      const {data,error} = await query.range(offset,offset+pageSize-1);
+      if(error) throw error;
+      orders.push(...(data||[]));
+      if(!data || data.length<pageSize) break;
+    }
 
     const orderIds = (orders||[]).map(o=>o.id).filter(Boolean);
     if(!orderIds.length){

@@ -1681,20 +1681,41 @@
 
       try {
         const cutoff = pendingPOCutoffISO();
-        const { data: orders, error: orderError } = await sb.from("purchase_order_details")
-          .select("*").lte("order_date", cutoff);
-        if (orderError) throw orderError;
+        const pageSize = 1000;
+        const orders = [];
+        for (let from = 0; ; from += pageSize) {
+          const { data, error } = await sb.from("purchase_order_details")
+            .select("*").lte("order_date", cutoff)
+            .order("id", { ascending: true })
+            .range(from, from + pageSize - 1);
+          if (error) throw error;
+          orders.push(...(data || []));
+          if (!data || data.length < pageSize) break;
+        }
 
         const orderIds = (orders || []).filter(order =>
-          !order.is_cancelled && String(order.status || "").toUpperCase() !== "CANCELLED"
+          !order.is_cancelled && !order.cancelled && String(order.status || "").toUpperCase() !== "CANCELLED"
         ).map(order => order.id).filter(Boolean);
         if (!orderIds.length) return;
 
-        const { data: items, error: itemError } = await sb.from("purchase_order_item_details")
-          .select("*").in("purchase_order_id", orderIds);
-        if (itemError) throw itemError;
+        const items = [];
+        const idBatchSize = 100;
+        for (let i = 0; i < orderIds.length; i += idBatchSize) {
+          const idBatch = orderIds.slice(i, i + idBatchSize);
+          for (let from = 0; ; from += pageSize) {
+            const { data, error } = await sb.from("purchase_order_item_details")
+              .select("*").in("purchase_order_id", idBatch)
+              .order("id", { ascending: true })
+              .range(from, from + pageSize - 1);
+            if (error) throw error;
+            items.push(...(data || []));
+            if (!data || data.length < pageSize) break;
+          }
+        }
 
         const pendingOrderIds = new Set((items || []).filter(item =>
+          !item.is_cancelled &&
+          String(item.status || "").toUpperCase() !== "CANCELLED" &&
           Number(item.quantity || item.qty || 0) > Number(item.received_qty || 0)
         ).map(item => item.purchase_order_id));
         if (!pendingOrderIds.size) return;

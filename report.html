@@ -228,16 +228,6 @@
             background:#15803d;
         }
 
-        button.customer-bills-image{
-            background:#2563eb;
-            color:#fff;
-            font-weight:800;
-        }
-
-        button.customer-bills-image:hover{
-            background:#1d4ed8;
-        }
-
         .row-actions{
             display:flex;
             align-items:center;
@@ -495,8 +485,7 @@
 
     <label id="gst_filter_label">GST No:</label>
     <input type="text" id="gst_filter" placeholder="Search GST number">
-    <button type="button" id="whatsapp_customer_bills" class="customer-bills-whatsapp" hidden>WhatsApp Customer Bills</button>
-    <button type="button" id="copy_customer_bills_image" class="customer-bills-image" hidden>Copy All Bills Image</button>
+    <button type="button" id="whatsapp_customer_bills" class="customer-bills-whatsapp" hidden>WhatsApp Customer Bills (Multi-page PDF)</button>
 
     <label>Salesman:</label>
     <input type="text" id="salesman_filter" placeholder="Search salesman">
@@ -1093,10 +1082,8 @@
         const hasCustomerIdentifier =
             !!document.getElementById('mobile_filter')?.value.trim() ||
             !!document.getElementById('gst_filter')?.value.trim();
-        ['whatsapp_customer_bills', 'copy_customer_bills_image'].forEach(id => {
-            const button = document.getElementById(id);
-            if(button) button.hidden = type !== 'sales' || !hasCustomerIdentifier;
-        });
+        const button = document.getElementById('whatsapp_customer_bills');
+        if(button) button.hidden = type !== 'sales' || !hasCustomerIdentifier;
     }
 
     function normalizeGSTNumber(value){
@@ -1189,11 +1176,8 @@
     async function runCustomerSalesBillsShare(buttonId, preparingText, shareAction){
         if(customerBillsShareInProgress) return;
         customerBillsShareInProgress = true;
-        const buttons = ['whatsapp_customer_bills', 'copy_customer_bills_image']
-            .map(id => document.getElementById(id))
-            .filter(Boolean);
         const button = document.getElementById(buttonId);
-        buttons.forEach(item => { item.disabled = true; });
+        if(button) button.disabled = true;
         if(button) button.textContent = preparingText;
 
         try{
@@ -1205,11 +1189,9 @@
             alert(`Could not prepare customer Sales bills: ${error.message || error}`);
         }finally{
             customerBillsShareInProgress = false;
-            buttons.forEach(item => { item.disabled = false; });
+            if(button) button.disabled = false;
             const pdfButton = document.getElementById('whatsapp_customer_bills');
-            const imageButton = document.getElementById('copy_customer_bills_image');
-            if(pdfButton) pdfButton.textContent = 'WhatsApp Customer Bills';
-            if(imageButton) imageButton.textContent = 'Copy All Bills Image';
+            if(pdfButton) pdfButton.textContent = 'WhatsApp Customer Bills (Multi-page PDF)';
         }
     }
 
@@ -1235,40 +1217,6 @@
                 text:message,
                 desktop,
                 fileLabel:'Customer Sales bills PDF'
-            });
-        });
-    }
-
-    function copyCustomerSalesBillsImage(){
-        return runCustomerSalesBillsShare('copy_customer_bills_image', 'Preparing image...', async ({ customerBills, destinationMobile, identifierType, customerGST, customerMobile, message }) => {
-            const imageBlob = await generateCustomerSalesBillsImageBlob(customerBills);
-            const fileName = `customer_sales_bills_${identifierType === 'gst' ? customerGST : customerMobile}.png`;
-            let copied = false;
-            let downloaded = false;
-
-            try{
-                if(navigator.clipboard && window.ClipboardItem){
-                    await navigator.clipboard.write([new ClipboardItem({ 'image/png':imageBlob })]);
-                    copied = true;
-                }
-            }catch(error){
-                console.warn('All-bills image clipboard copy failed:', error);
-            }
-
-            if(!copied){
-                downloadBlob(imageBlob, fileName);
-                downloaded = true;
-            }
-
-            const desktop = getWhatsAppMode() === 'desktop';
-            openWhatsAppMessage(destinationMobile, message);
-            showWhatsAppGodModeHelper({
-                copied,
-                downloaded,
-                mobile:destinationMobile,
-                text:message,
-                desktop,
-                fileLabel:'All customer bills image'
             });
         });
     }
@@ -1439,44 +1387,6 @@
         }
         appendText(`trailer\n<< /Size ${objectCount + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
         return new Blob(parts, { type:'application/pdf' });
-    }
-
-    async function generateCustomerSalesBillsImageBlob(bills){
-        const pages = [];
-        for(const bill of bills){
-            const blob = await generateBillImageBlob(bill.id, "sales", 1);
-            const image = await createImageBitmap(blob);
-            pages.push({ blob, width:image.width, height:image.height });
-            image.close();
-        }
-
-        if(!pages.length) throw new Error('No bill images were created.');
-        const gap = 24;
-        const width = pages.reduce((max, page) => Math.max(max, page.width), 0);
-        const height = pages.reduce((sum, page) => sum + page.height, 0) + gap * (pages.length - 1);
-        if(width > 32767 || height > 32767 || width * height > 30000000){
-            throw new Error('The combined image is too large to copy. Use the multi-page PDF option instead.');
-        }
-
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const context = canvas.getContext('2d');
-        if(!context) throw new Error('Could not prepare the combined bills image.');
-        context.fillStyle = '#ffffff';
-        context.fillRect(0, 0, width, height);
-
-        let top = 0;
-        for(const page of pages){
-            const image = await createImageBitmap(page.blob);
-            context.drawImage(image, (width - page.width) / 2, top);
-            image.close();
-            top += page.height + gap;
-        }
-
-        return await new Promise((resolve, reject) => {
-            canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not create the combined bills image.')), 'image/png');
-        });
     }
 
 
@@ -2829,7 +2739,6 @@
         document.getElementById("salesman_filter").addEventListener("input", debounce(loadReport, 400));
         document.getElementById("created_by_filter").addEventListener("input", debounce(loadReport, 400));
         document.getElementById("whatsapp_customer_bills").addEventListener("click", whatsappCustomerSalesBills);
-        document.getElementById("copy_customer_bills_image").addEventListener("click", copyCustomerSalesBillsImage);
 
         // Keep every text-based report search in capital letters as it is typed.
         ["bill_filter", "customer_filter", "mobile_filter", "gst_filter", "salesman_filter", "created_by_filter"]

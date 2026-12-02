@@ -218,6 +218,16 @@
             min-width: 86px;
         }
 
+        button.customer-bills-whatsapp{
+            background:#16a34a;
+            color:#fff;
+            font-weight:800;
+        }
+
+        button.customer-bills-whatsapp:hover{
+            background:#15803d;
+        }
+
         .row-actions{
             display:flex;
             align-items:center;
@@ -475,6 +485,7 @@
 
     <label id="gst_filter_label">GST No:</label>
     <input type="text" id="gst_filter" placeholder="Search GST number">
+    <button type="button" id="whatsapp_customer_bills" class="customer-bills-whatsapp" hidden>WhatsApp Customer Bills</button>
 
     <label>Salesman:</label>
     <input type="text" id="salesman_filter" placeholder="Search salesman">
@@ -559,6 +570,20 @@
 
     function openWhatsAppDesktop(mobile, text){
         window.location.href = getWhatsAppDesktopUrl(mobile, text);
+    }
+
+    function openWhatsAppMessage(mobile, text){
+        const phone = getCleanIndianMobile(mobile);
+        if(getWhatsAppMode() === 'desktop'){
+            openWhatsAppDesktop(phone, text);
+            return;
+        }
+
+        const encodedText = encodeURIComponent(text || '');
+        const url = phone
+            ? `https://wa.me/91${phone}?text=${encodedText}`
+            : `https://wa.me/?text=${encodedText}`;
+        window.open(url, '_blank');
     }
 
     function ensureHtml2Canvas(){
@@ -1048,18 +1073,132 @@
         }
 
         const message = buildWhatsAppMessage(row);
-        if(getWhatsAppMode() === 'desktop'){
-            openWhatsAppDesktop(row.customer_mobile, message);
+        openWhatsAppMessage(row.customer_mobile, message);
+    }
+
+    function updateCustomerBillsWhatsAppButton(){
+        const button = document.getElementById('whatsapp_customer_bills');
+        if(!button) return;
+        const type = document.getElementById('report_type')?.value;
+        const hasCustomerIdentifier =
+            !!document.getElementById('mobile_filter')?.value.trim() ||
+            !!document.getElementById('gst_filter')?.value.trim();
+        button.hidden = type !== 'sales' || !hasCustomerIdentifier;
+    }
+
+    function normalizeGSTNumber(value){
+        return String(value || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
+    }
+
+    async function whatsappCustomerSalesBills(){
+        if(document.getElementById('report_type').value !== 'sales'){
+            alert('Customer bill sharing is available only in Sales mode.');
             return;
         }
 
-        const text = encodeURIComponent(message);
-        const mobile = String(row.customer_mobile || '').replace(/\D/g, '');
-        const url = mobile
-            ? `https://wa.me/91${mobile}?text=${text}`
-            : `https://wa.me/?text=${text}`;
+        const mobileInput = document.getElementById('mobile_filter').value.trim();
+        const gstInput = document.getElementById('gst_filter').value.trim();
+        if(mobileInput && gstInput){
+            alert('Enter either a mobile number or a GST number, not both, to identify one customer.');
+            return;
+        }
 
-        window.open(url, '_blank');
+        const identifierType = gstInput ? 'gst' : 'mobile';
+        const customerGST = normalizeGSTNumber(gstInput);
+        const customerMobile = getCleanIndianMobile(mobileInput);
+        if(identifierType === 'gst' && customerGST.length !== 15){
+            alert('Enter the complete 15-character GST number.');
+            return;
+        }
+        if(identifierType === 'mobile' && customerMobile.length !== 10){
+            alert('Enter a valid 10-digit mobile number.');
+            return;
+        }
+
+        try{
+            const pageSize = 1000;
+            const bills = [];
+            let query = sb.from('sales_details')
+                .select('*')
+                .order('bill_date', { ascending:false })
+                .order('id', { ascending:false });
+            query = identifierType === 'gst'
+                ? query.ilike('gst_number', `%${customerGST}%`)
+                : query.ilike('customer_mobile', `%${customerMobile}%`);
+
+            for(let from = 0; ; from += pageSize){
+                const { data, error } = await query.range(from, from + pageSize - 1);
+                if(error) throw error;
+                bills.push(...(data || []));
+                if(!data || data.length < pageSize) break;
+            }
+
+            const customerBills = bills.filter(bill => {
+                const matchesCustomer = identifierType === 'gst'
+                    ? normalizeGSTNumber(bill.gst_number) === customerGST
+                    : getCleanIndianMobile(bill.customer_mobile) === customerMobile;
+                return matchesCustomer &&
+                    String(bill.status || '').trim().toUpperCase() !== 'CANCELLED' &&
+                    String(bill.salesman || '').trim().toUpperCase() !== 'VAJRA';
+            });
+
+            if(!customerBills.length){
+                alert('No eligible Sales bills found for this customer.');
+                return;
+            }
+
+            const billTotal = customerBills.reduce((sum, bill) => sum + Number(bill.invoice_amount || 0), 0);
+            const firstBill = customerBills.find(bill => bill.customer_name || bill.gst_number || bill.customer_mobile) || customerBills[0];
+            const destinationMobile = customerMobile || customerBills
+                .map(bill => getCleanIndianMobile(bill.customer_mobile))
+                .find(Boolean) || '';
+            const billLines = customerBills.map((bill, index) => {
+                const billNo = `${bill.series_code ? `${bill.series_code}-` : ''}${bill.sales_number || bill.id}`;
+                return `${index + 1}. ${billNo} | ${bill.bill_date || '-'} | ${formatMoney(bill.invoice_amount || 0)}`;
+            });
+            const message = [
+                '*VAJRA LIGHTS & ELECTRICALS*',
+                '*SALES BILLS*',
+                `Customer: ${firstBill.customer_name || '-'}`,
+                `Mobile: ${destinationMobile || mobileInput || '-'}`,
+                firstBill.gst_number ? `GST No: ${firstBill.gst_number}` : '',
+                `Number of bills: ${customerBills.length}`,
+                '',
+                ...billLines,
+                '',
+                `Total: ${formatMoney(billTotal)}`
+            ].filter(Boolean).join('\n');
+
+            openWhatsAppMessage(destinationMobile, message);
+        }catch(error){
+            console.error('Could not prepare customer Sales bills for WhatsApp:', error);
+            alert(`Could not prepare customer Sales bills: ${error.message || error}`);
+        }
+    }
+
+    function whatsappQuotationFollowUp(id){
+        const row = findReportRow(id);
+        if(!row){
+            alert('Quotation not found.');
+            return;
+        }
+        if(getCurrentTypeConfig().type !== 'quotation'){
+            alert('Quotation follow-up is available only in Quotation mode.');
+            return;
+        }
+
+        const billNo = `${row.series_code ? `${row.series_code}-` : ''}${row.quotation_number || row.id}`;
+        const message = [
+            `നമസ്കാരം${row.customer_name ? ` ${row.customer_name}` : ''},`,
+            `ഞങ്ങൾ തയ്യാറാക്കി നൽകിയ ക്വട്ടേഷൻ നമ്പർ ${billNo} സംബന്ധിച്ച് അന്വേഷിക്കാനാണ് ബന്ധപ്പെടുന്നത്.`,
+            'ക്വട്ടേഷനിലുള്ള സാധനങ്ങൾ വാങ്ങാൻ താൽപര്യമുണ്ടോ? വാങ്ങാൻ തീരുമാനിച്ചാൽ ദയവായി അറിയിക്കാമോ?',
+            'എന്തെങ്കിലും സംശയങ്ങളോ മാറ്റങ്ങളോ ആവശ്യമുണ്ടെങ്കിൽ ഞങ്ങളെ അറിയിക്കുക.',
+            '',
+            'നന്ദി,',
+            'VAJRA LIGHTS & ELECTRICALS'
+        ].join('\n');
+
+        openWhatsAppMessage(row.customer_mobile, message);
     }
 
     async function generateBillImageBlob(id){
@@ -1349,6 +1488,8 @@
             gstFilter.style.display = showAdvance ? "none" : "";
             if(showAdvance) gstFilter.value = "";
         }
+
+        updateCustomerBillsWhatsAppButton();
     }
 
     async function saveFollowUp(id){
@@ -1643,7 +1784,10 @@
                     <td class="remark-report-cell">${escapeHTML(s.remark || '')}</td>
                     <td class="followup-report-cell">
                         <div class="followup-wrap">
-                            ${reportIconButton("phone", "Add follow-up", `saveFollowUp(${s.id})`, { cssClass:"icon-convert" })}
+                            <div class="row-actions">
+                                ${reportIconButton("phone", "Add follow-up", `saveFollowUp(${s.id})`, { cssClass:"icon-convert" })}
+                                ${reportIconButton("message", "WhatsApp quotation follow-up", `whatsappQuotationFollowUp(${s.id})`, { cssClass:"icon-whatsapp" })}
+                            </div>
                             <div id="followup-text-${s.id}" class="${s.follow_up ? 'followup-text' : 'followup-empty'}">
                                 ${s.follow_up ? escapeHTML(s.follow_up) : 'No follow up'}
                             </div>
@@ -2464,8 +2608,11 @@
         document.getElementById("customer_filter").addEventListener("input", debounce(loadReport, 400));
         document.getElementById("mobile_filter").addEventListener("input", debounce(loadReport, 400));
         document.getElementById("gst_filter").addEventListener("input", debounce(loadReport, 400));
+        document.getElementById("mobile_filter").addEventListener("input", updateCustomerBillsWhatsAppButton);
+        document.getElementById("gst_filter").addEventListener("input", updateCustomerBillsWhatsAppButton);
         document.getElementById("salesman_filter").addEventListener("input", debounce(loadReport, 400));
         document.getElementById("created_by_filter").addEventListener("input", debounce(loadReport, 400));
+        document.getElementById("whatsapp_customer_bills").addEventListener("click", whatsappCustomerSalesBills);
 
         // Keep every text-based report search in capital letters as it is typed.
         ["bill_filter", "customer_filter", "mobile_filter", "gst_filter", "salesman_filter", "created_by_filter"]

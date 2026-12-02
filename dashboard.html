@@ -1720,8 +1720,17 @@
         ).map(item => item.purchase_order_id));
         if (!pendingOrderIds.size) return;
 
+        const pendingOrderIdKeys = new Set(Array.from(pendingOrderIds, id => String(id)));
+        const supplierKeys = new Set((orders || []).filter(order =>
+          pendingOrderIdKeys.has(String(order.id))
+        ).map(order => {
+          const gst = String(order.supplier_gst || "").trim().toUpperCase();
+          const name = String(order.supplier_name || "").trim().toLowerCase().replace(/\s+/g, " ");
+          return gst ? `gst:${gst}` : name ? `name:${name}` : "";
+        }).filter(Boolean));
+
         document.getElementById("poPendingCount").textContent = String(pendingOrderIds.size);
-        document.getElementById("poPendingMessage").textContent = `${pendingOrderIds.size === 1 ? "Purchase order is" : "Purchase orders are"} pending receipt and dated 10 or more days ago.`;
+        document.getElementById("poPendingMessage").textContent = `${pendingOrderIds.size === 1 ? "Purchase order is" : "Purchase orders are"} pending receipt from ${supplierKeys.size} ${supplierKeys.size === 1 ? "supplier" : "suppliers"} and dated 10 or more days ago.`;
         document.getElementById("poPendingPopup").classList.add("show");
       } catch (err) {
         console.warn("Unable to load pending purchase order popup:", err?.message || err);

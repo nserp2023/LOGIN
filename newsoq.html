@@ -1878,6 +1878,8 @@
     // --- 2. APP STATE ---
     let stockData = []; 
     let currentRowId = 0;
+    let gstEditWindowUntil = 0;
+    let gstEditWindowTimer = null;
     let editingId = null;
     let editingType = null;
     let editingLinkedSalesId = null;
@@ -3634,6 +3636,36 @@
 
     function getCurrentDocType() {
         return document.getElementById("doc_type")?.value || "sales";
+    }
+
+    function isGstEditWindowActive() {
+        return Date.now() < gstEditWindowUntil;
+    }
+
+    function setGstInputEditable(input, editable, returnFocus = null) {
+        if(!input) return;
+        input.readOnly = !editable;
+        input.tabIndex = editable ? 0 : -1;
+        input.style.color = editable ? '#111827' : '#64748b';
+        input.style.background = editable ? '#fef3c7' : '';
+        if(editable){
+            input._gstOriginalValue = input.value;
+            input._gstReturnFocus = returnFocus;
+        }
+    }
+
+    function enableGstEditWindow(returnFocus) {
+        clearTimeout(gstEditWindowTimer);
+        gstEditWindowUntil = Date.now() + 120000;
+        document.querySelectorAll('#bill_body .gst-inp').forEach(input => {
+            setGstInputEditable(input, true, returnFocus);
+        });
+        gstEditWindowTimer = setTimeout(() => {
+            gstEditWindowUntil = 0;
+            document.querySelectorAll('#bill_body .gst-inp').forEach(input => {
+                setGstInputEditable(input, false);
+            });
+        }, 120000);
     }
 
     function getSalesOrderConversionReceiptAmount(totalAmount = getCurrentRoundedGrandTotal()) {
@@ -5411,6 +5443,9 @@ ${showBalanceColumn ? `<td class="customer-balance-pending">${Number(c.balance_p
         });
 
         setupRow(rId);
+        if(isGstEditWindowActive()){
+            setGstInputEditable(row.querySelector('.gst-inp'), true);
+        }
 
         if(autoFocus){
             setTimeout(() => {
@@ -5690,10 +5725,9 @@ ${showBalanceColumn ? `<td class="customer-balance-pending">${Number(c.balance_p
                 alert('GST must be between 0 and 100.');
             }
 
-            gstInp.readOnly = true;
-            gstInp.tabIndex = -1;
-            gstInp.style.color = '#64748b';
-            gstInp.style.background = '';
+            if(!isGstEditWindowActive()){
+                setGstInputEditable(gstInp, false);
+            }
         });
         typeInp.addEventListener('change', () => {
             updatePriceFromType(id);
@@ -6394,35 +6428,18 @@ function calcTotal() {
             return;
         }
 
-        const input = e.target.closest('.row-inp');
-        if(!input) return;
-
         if(e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'g'){
             const docType = getCurrentDocType();
-            const row = input.closest('tr');
-
-            if((docType === 'quotation' || docType === 'sales_order') && row){
-                const code = row.querySelector('.code-inp')?.value || '';
-
-                // Stock items keep their saved GST. Only ad-hoc items can override it.
-                if(!isValidStockItem(code)){
-                    const gstInput = row.querySelector('.gst-inp');
-                    if(gstInput){
-                        e.preventDefault();
-                        e.stopImmediatePropagation();
-                        gstInput.readOnly = false;
-                        gstInput.tabIndex = 0;
-                        gstInput.style.color = '#111827';
-                        gstInput.style.background = '#fef3c7';
-                        gstInput._gstOriginalValue = gstInput.value;
-                        gstInput._gstReturnFocus = input;
-                        gstInput.focus();
-                        gstInput.select();
-                    }
-                }
+            if(docType === 'quotation' || docType === 'sales_order'){
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                enableGstEditWindow(e.target.closest('.row-inp'));
             }
             return;
         }
+
+        const input = e.target.closest('.row-inp');
+        if(!input) return;
 
         const allowedKeys = ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter'];
         if(!allowedKeys.includes(e.key)) return;

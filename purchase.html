@@ -367,10 +367,52 @@
     }
 
     #items .grid{
+      position:relative;
       padding:10px;
       border:1px solid rgba(38,53,82,.85);
       border-radius:12px;
       background:linear-gradient(180deg, rgba(17,24,41,.72), rgba(11,17,31,.72));
+    }
+
+    #items .grid.scan-row-matched{
+      border-left:4px solid var(--ok);
+    }
+
+    #items .grid.scan-row-review{
+      border-left:4px solid var(--warn);
+    }
+
+    .row-remove-btn{
+      position:absolute;
+      top:4px;
+      right:4px;
+      width:22px;
+      height:22px;
+      border-radius:7px;
+      border:1px solid rgba(244,63,94,.45);
+      background:rgba(42,15,24,.9);
+      color:#fda4af;
+      cursor:pointer;
+      font-size:13px;
+      font-weight:800;
+      line-height:1;
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      opacity:0;
+      transition:opacity .15s, background .15s, transform .08s;
+      z-index:6;
+    }
+
+    #items .grid:hover .row-remove-btn,
+    #items .grid:focus-within .row-remove-btn,
+    .row-remove-btn:focus{
+      opacity:1;
+    }
+
+    .row-remove-btn:hover{
+      background:#be123c;
+      color:#fff;
     }
 
     #items .grid:nth-child(odd){
@@ -574,6 +616,284 @@
       flex-wrap:wrap;
     }
 
+    .bill-scan-panel{
+      border-color:rgba(96,165,250,.48);
+      background:
+        radial-gradient(circle at top right, rgba(59,130,246,.14), transparent 36%),
+        linear-gradient(180deg, rgba(20,31,56,.98), rgba(13,21,39,.98));
+    }
+
+    .bill-scan-dropzone{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:14px;
+      flex-wrap:wrap;
+      padding:14px 16px;
+      border:1.5px dashed rgba(96,165,250,.55);
+      border-radius:12px;
+      background:rgba(10,17,32,.62);
+      transition:border-color .15s, background .15s, box-shadow .15s;
+    }
+
+    .bill-scan-dropzone.drag-over{
+      border-color:#38bdf8;
+      background:rgba(14,116,144,.22);
+      box-shadow:0 0 0 3px rgba(56,189,248,.18);
+    }
+
+    .bill-scan-copy{
+      display:flex;
+      align-items:center;
+      gap:12px;
+      min-width:240px;
+      flex:1 1 320px;
+    }
+
+    .bill-scan-icon{
+      width:44px;
+      height:44px;
+      border-radius:12px;
+      background:linear-gradient(135deg, rgba(59,130,246,.28), rgba(14,165,233,.24));
+      border:1px solid rgba(96,165,250,.45);
+      display:grid;
+      place-items:center;
+      font-size:21px;
+      flex:0 0 auto;
+    }
+
+    .bill-scan-copy strong{
+      display:block;
+      color:#f4f8ff;
+      font-size:14px;
+      margin-bottom:2px;
+    }
+
+    .bill-scan-copy span{
+      color:var(--text-soft);
+      font-size:12px;
+      line-height:1.4;
+    }
+
+    .bill-scan-actions{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      flex-wrap:wrap;
+    }
+
+    .btn.scan-accent{
+      background:linear-gradient(180deg, #0ea5e9, #2563eb);
+      border-color:#38bdf8;
+      color:#fff;
+    }
+
+    .btn.scan-accent:hover{
+      border-color:#7dd3fc;
+      filter:brightness(1.08);
+    }
+
+    .bill-scan-meta{
+      margin-top:10px;
+      display:none;
+      flex-direction:column;
+      gap:10px;
+    }
+
+    .bill-scan-meta.visible{
+      display:flex;
+    }
+
+    .bill-scan-preview-row{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      flex-wrap:wrap;
+      padding:10px 12px;
+      border-radius:12px;
+      border:1px solid var(--border);
+      background:rgba(9,15,28,.55);
+    }
+
+    .bill-thumbs{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex-wrap:wrap;
+    }
+
+    .bill-thumb{
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding:4px 8px 4px 4px;
+      border-radius:10px;
+      border:1px solid var(--border);
+      background:#10192d;
+      color:var(--text-soft);
+      font-size:12px;
+      cursor:pointer;
+      transition:border-color .15s, background .15s;
+    }
+
+    .bill-thumb:hover{
+      border-color:#60a5fa;
+      background:#162440;
+    }
+
+    .bill-thumb img{
+      width:44px;
+      height:44px;
+      object-fit:cover;
+      border-radius:7px;
+      border:1px solid rgba(255,255,255,.12);
+    }
+
+    .bill-thumb-pdf{
+      width:44px;
+      height:44px;
+      border-radius:7px;
+      background:rgba(244,63,94,.16);
+      border:1px solid rgba(244,63,94,.4);
+      color:#fda4af;
+      display:grid;
+      place-items:center;
+      font-weight:800;
+      font-size:11px;
+    }
+
+    .bill-scan-pills{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex-wrap:wrap;
+    }
+
+    .bill-pill{
+      padding:5px 10px;
+      border-radius:999px;
+      font-size:12px;
+      font-weight:700;
+      border:1px solid var(--border);
+      background:#0e172a;
+      color:var(--text-soft);
+    }
+
+    .bill-pill.ok{
+      border-color:rgba(34,197,94,.45);
+      background:rgba(34,197,94,.12);
+      color:#86efac;
+    }
+
+    .bill-pill.warn{
+      border-color:rgba(245,158,11,.45);
+      background:rgba(245,158,11,.14);
+      color:#fcd34d;
+    }
+
+    .bill-pill.err{
+      border-color:rgba(244,63,94,.45);
+      background:rgba(244,63,94,.14);
+      color:#fda4af;
+    }
+
+    .bill-quick-fill{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex-wrap:wrap;
+      padding:10px 12px;
+      border-radius:12px;
+      border:1px solid var(--border-soft);
+      background:rgba(13,22,40,.75);
+      font-size:12px;
+      color:var(--text-soft);
+    }
+
+    .bill-quick-fill label{
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      font-weight:600;
+      color:var(--muted);
+    }
+
+    .bill-quick-fill input,
+    .bill-quick-fill select{
+      height:32px;
+      padding:0 8px;
+      border-radius:8px;
+      border:1px solid var(--border);
+      background:#0b1323;
+      color:var(--text);
+      font-size:12px;
+      outline:none;
+    }
+
+    .bill-quick-fill input{
+      width:68px;
+    }
+
+    .bill-quick-fill input:focus,
+    .bill-quick-fill select:focus{
+      border-color:#5ea0ff;
+    }
+
+    .bill-lightbox{
+      position:fixed;
+      inset:0;
+      z-index:200;
+      background:rgba(4,8,18,.88);
+      backdrop-filter:blur(6px);
+      display:none;
+      flex-direction:column;
+      padding:16px;
+    }
+
+    .bill-lightbox.open{
+      display:flex;
+    }
+
+    .bill-lightbox-bar{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      margin-bottom:12px;
+      color:#f1f5f9;
+      flex-wrap:wrap;
+    }
+
+    .bill-lightbox-body{
+      flex:1;
+      overflow:auto;
+      display:flex;
+      align-items:flex-start;
+      justify-content:center;
+      border:1px solid var(--border);
+      border-radius:12px;
+      background:#060b16;
+      padding:12px;
+    }
+
+    .bill-lightbox-body img{
+      max-width:100%;
+      height:auto;
+      border-radius:8px;
+      transform-origin:top center;
+      transition:transform .15s ease;
+    }
+
+    .bill-lightbox-body iframe{
+      width:100%;
+      height:100%;
+      min-height:75vh;
+      border:0;
+      border-radius:8px;
+      background:#fff;
+    }
+
     @media (max-width: 900px){
       .wrap{padding:0 10px 18px}
       .panel{padding:12px}
@@ -581,6 +901,8 @@
       .btn{width:100%}
       .actions{justify-content:stretch}
       .actions .btn{flex:1 1 100%}
+      .bill-scan-actions{width:100%}
+      .bill-scan-actions .btn{flex:1 1 160px}
       .sticky-inner{
         flex-direction:column;
         align-items:stretch;
@@ -607,11 +929,64 @@
       </div>
       <div class="page-badges">
         <div class="badge" id="purchaseDraftStatus" title="Unsaved purchase entries are backed up in this browser">Auto Backup ON</div>
+        <div class="badge">AI Bill Photo Scan</div>
         <div class="badge">Purchase + Stock Update</div>
         <div class="badge">Barcode Enabled</div>
         <div class="badge">Early Duplicate Warning</div>
       </div>
     </div>
+
+    <div class="panel bill-scan-panel" id="billScanPanel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <h2>AI Bill Photo Scanner</h2>
+          <small>Take a photo or upload a supplier bill image / PDF to auto-fill supplier, invoice details, and all purchase items without typing.</small>
+        </div>
+      </div>
+
+      <div class="bill-scan-dropzone" id="billScanDropzone">
+        <div class="bill-scan-copy">
+          <div class="bill-scan-icon" aria-hidden="true">📷</div>
+          <div>
+            <strong>Drop bill photo / PDF here, paste screenshot (Ctrl+V), or use the buttons</strong>
+            <span>Supports single or multi-page bill photos (JPG, PNG, WebP) and PDF invoices. Existing stock items &amp; margins auto-match.</span>
+          </div>
+        </div>
+        <div class="bill-scan-actions">
+          <button class="btn scan-accent" id="takeBillPhotoBtn" type="button">📷 Take Bill Photo</button>
+          <button class="btn" id="uploadBillPhotoBtn" type="button">🖼️ Upload Photo / PDF</button>
+          <input id="billCameraInput" type="file" accept="image/*" capture="environment" hidden />
+          <input id="billUploadInput" type="file" accept="image/*,application/pdf" multiple hidden />
+        </div>
+      </div>
+
+      <div class="status" id="billScanStatus" aria-live="polite">Ready: upload or take a photo of a supplier bill to auto-fill this purchase.</div>
+
+      <div class="bill-scan-meta" id="billScanMeta">
+        <div class="bill-scan-preview-row">
+          <div class="bill-thumbs" id="billThumbs"></div>
+          <div class="bill-scan-pills" id="billScanPills"></div>
+          <button class="btn small" id="clearBillScanBtn" type="button">Clear Preview</button>
+        </div>
+        <div class="bill-quick-fill" id="billQuickFillBar">
+          <span>Quick-fill missing fields on scanned rows:</span>
+          <label>Dept
+            <select id="scanDefaultDept">
+              <option value="">Keep</option>
+              <option value="ELECTRICAL">ELECTRICAL</option>
+              <option value="PLUMBING">PLUMBING</option>
+              <option value="INTERLOCK">INTERLOCK</option>
+            </select>
+          </label>
+          <label>P1% <input id="scanDefaultP1" type="number" step="0.01" placeholder="e.g. 15" /></label>
+          <label>P2% <input id="scanDefaultP2" type="number" step="0.01" placeholder="e.g. 20" /></label>
+          <label>P3% <input id="scanDefaultP3" type="number" step="0.01" placeholder="e.g. 25" /></label>
+          <button class="btn small" id="applyScanDefaultsBtn" type="button">Apply to Missing Rows</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
 
     <div class="panel" id="invoicePanel">
       <div class="panel-head">
@@ -695,6 +1070,19 @@
     </div>
 
     <div class="status" id="saveStatus"></div>
+  </div>
+
+  <div class="bill-lightbox" id="billLightbox" role="dialog" aria-modal="true" aria-label="Scanned bill preview">
+    <div class="bill-lightbox-bar">
+      <strong id="billLightboxTitle">Scanned Bill Preview</strong>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn small" id="billZoomOutBtn" type="button">− Zoom</button>
+        <button class="btn small" id="billZoomResetBtn" type="button">100%</button>
+        <button class="btn small" id="billZoomInBtn" type="button">+ Zoom</button>
+        <button class="btn small primary" id="billLightboxCloseBtn" type="button">Close</button>
+      </div>
+    </div>
+    <div class="bill-lightbox-body" id="billLightboxBody"></div>
   </div>
 
   <div class="sticky-bar">
@@ -1701,15 +2089,38 @@ if (baseLanding > 0) {
 
       [hsn,code,barcode,name,department,qty,price,disc,total,gstp,totalG,purch,purchG,landing,p1p,p1,p1g,p2p,p2,p2g,p3p,p3,p3g]
         .forEach(el=>wrap.appendChild(el));
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "row-remove-btn";
+      removeBtn.tabIndex = -1;
+      removeBtn.title = "Remove row";
+      removeBtn.setAttribute("aria-label", "Remove row");
+      removeBtn.textContent = "×";
+      removeBtn.addEventListener("click", () => {
+        const rows = byId("items").querySelectorAll(".grid");
+        if(rows.length <= 1){
+          wrap.remove();
+          newItemRow({ _skipScroll: true });
+        }else{
+          wrap.remove();
+        }
+        updatePayableFromItems();
+        maybeEnableSave();
+        schedulePurchaseDraftSave();
+      });
+      wrap.appendChild(removeBtn);
+
       byId("items").appendChild(wrap);
       tagRowColumns(wrap);
 
-      setTimeout(() => {
-        wrap.scrollIntoView({
-          behavior: "smooth",
-          block: "center"
-        });
-      }, 60);
+      if(!prefill._skipScroll){
+        setTimeout(() => {
+          wrap.scrollIntoView({
+            behavior: "smooth",
+            block: "center"
+          });
+        }, 60);
+      }
 
       barcode.addEventListener("input", () => {
         barcode.dataset.userOverride = "1";
@@ -2503,6 +2914,7 @@ if (baseLanding > 0) {
       byId("invoiceStatus").innerHTML = `<span class="warn">Enter GST number, invoice number, and invoice date first.</span>`;
       byId("items").innerHTML = "";
       duplicateInvoiceFound = false;
+      clearBillScanPreview();
       setItemsEnabled(false);
       newItemRow();
       maybeEnableSave();
@@ -2698,6 +3110,801 @@ if (baseLanding > 0) {
       byId("roundOff").value = fmt2(roundOff);
     }
 
+    const BILL_SCAN_DEFAULTS_KEY = "vajra_purchase_bill_scan_defaults_v1";
+    let billScanAttachments = [];
+    let billScanInProgress = false;
+    let billLightboxZoom = 1;
+    let lastScannedBillTotal = null;
+
+    function escapeHtml(value){
+      return String(value ?? "").replace(/[&<>"']/g, ch => ({
+        "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+      }[ch]));
+    }
+
+    function getPurchaseBillScanEndpoints(){
+      const params = new URLSearchParams(window.location.search);
+      const supplied = params.get("api_origin");
+      if(supplied){
+        localStorage.setItem("vajra_api_origin", supplied.replace(/\/$/, ""));
+      }
+      const configured = supplied || window.VAJRA_API_ORIGIN || localStorage.getItem("vajra_api_origin");
+      if(configured){
+        return [`${configured.replace(/\/$/, "")}/api/purchase-bill-scan`];
+      }
+      const isLocal = ["localhost", "127.0.0.1", "::1", ""].includes(window.location.hostname);
+      if(isLocal){
+        const localOrigin = window.location.port === "3000" ? window.location.origin : "http://localhost:3000";
+        return [`${localOrigin}/api/purchase-bill-scan`];
+      }
+      if(window.location.hostname.endsWith("github.io")){
+        return [
+          "https://nserp-vajra-voice-api.onrender.com/api/purchase-bill-scan",
+          "https://vajra-billing.onrender.com/api/purchase-bill-scan"
+        ];
+      }
+      return [`${window.location.origin}/api/purchase-bill-scan`];
+    }
+
+    function readFileAsDataUrl(file){
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error(`Unable to read ${file.name || "file"}.`));
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function prepareBillScanFile(file){
+      const name = file.name || "bill-photo.jpg";
+      const type = String(file.type || "").toLowerCase();
+      const isPdf = type === "application/pdf" || /\.pdf$/i.test(name);
+
+      if(isPdf){
+        if(file.size > 20 * 1024 * 1024){
+          throw new Error(`PDF "${name}" is larger than 20 MB. Please compress it or upload bill photos.`);
+        }
+        const dataUrl = await readFileAsDataUrl(file);
+        const base64 = dataUrl.split(",")[1] || "";
+        return {
+          name,
+          mimeType: "application/pdf",
+          data: base64,
+          previewUrl: URL.createObjectURL(file),
+          isPdf: true,
+          revokeOnClear: true
+        };
+      }
+
+      if(!type.startsWith("image/") && !/\.(jpe?g|png|webp|heic|heif)$/i.test(name)){
+        throw new Error(`Unsupported file "${name}". Upload a bill photo (JPG, PNG, WebP) or PDF.`);
+      }
+
+      const rawDataUrl = await readFileAsDataUrl(file);
+      return await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onerror = () => {
+          const fallbackBase64 = rawDataUrl.split(",")[1] || "";
+          if(fallbackBase64){
+            resolve({
+              name,
+              mimeType: type || "image/jpeg",
+              data: fallbackBase64,
+              previewUrl: rawDataUrl,
+              isPdf: false,
+              revokeOnClear: false
+            });
+            return;
+          }
+          reject(new Error(`Could not decode image "${name}".`));
+        };
+        img.onload = () => {
+          const maxDim = 2200;
+          const ratio = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round((img.width || 1) * ratio));
+          canvas.height = Math.max(1, Math.round((img.height || 1) * ratio));
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressedUrl = canvas.toDataURL("image/jpeg", 0.9);
+          resolve({
+            name,
+            mimeType: "image/jpeg",
+            data: compressedUrl.split(",")[1] || "",
+            previewUrl: compressedUrl,
+            isPdf: false,
+            revokeOnClear: false
+          });
+        };
+        img.src = rawDataUrl;
+      });
+    }
+
+    function openBillLightbox(index){
+      const item = billScanAttachments[index];
+      if(!item) return;
+      const modal = byId("billLightbox");
+      const body = byId("billLightboxBody");
+      const title = byId("billLightboxTitle");
+      billLightboxZoom = 1;
+      title.textContent = `Bill Preview — ${item.name || `Page ${index + 1}`}`;
+      if(item.isPdf){
+        body.innerHTML = `<iframe src="${item.previewUrl}" title="${escapeHtml(item.name || "Bill PDF")}"></iframe>`;
+      }else{
+        body.innerHTML = `<img id="billLightboxImg" src="${item.previewUrl}" alt="${escapeHtml(item.name || "Scanned bill")}" />`;
+      }
+      modal.classList.add("open");
+    }
+
+    function updateBillLightboxZoom(delta, reset = false){
+      const img = byId("billLightboxImg");
+      if(!img) return;
+      billLightboxZoom = reset ? 1 : Math.max(0.5, Math.min(3.5, billLightboxZoom + delta));
+      img.style.transform = `scale(${billLightboxZoom})`;
+    }
+
+    function closeBillLightbox(){
+      const modal = byId("billLightbox");
+      if(modal) modal.classList.remove("open");
+    }
+
+    function clearBillScanPreview(){
+      billScanAttachments.forEach(item => {
+        if(item.revokeOnClear && item.previewUrl){
+          try{ URL.revokeObjectURL(item.previewUrl); }catch(_){}
+        }
+      });
+      billScanAttachments = [];
+      lastScannedBillTotal = null;
+      const thumbs = byId("billThumbs");
+      const pills = byId("billScanPills");
+      const meta = byId("billScanMeta");
+      const status = byId("billScanStatus");
+      if(thumbs) thumbs.innerHTML = "";
+      if(pills) pills.innerHTML = "";
+      if(meta) meta.classList.remove("visible");
+      if(status){
+        status.textContent = "Ready: upload or take a photo of a supplier bill to auto-fill this purchase.";
+      }
+    }
+
+    function renderBillThumbnails(){
+      const thumbs = byId("billThumbs");
+      const meta = byId("billScanMeta");
+      if(!thumbs || !meta) return;
+      thumbs.innerHTML = "";
+      billScanAttachments.forEach((item, index) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "bill-thumb";
+        btn.title = "Click to view full-size bill";
+        btn.innerHTML = item.isPdf
+          ? `<div class="bill-thumb-pdf">PDF</div><span>${escapeHtml(item.name.slice(0, 22))}</span>`
+          : `<img src="${item.previewUrl}" alt="Bill page ${index + 1}" /><span>Page ${index + 1}</span>`;
+        btn.addEventListener("click", () => openBillLightbox(index));
+        thumbs.appendChild(btn);
+      });
+      meta.classList.toggle("visible", billScanAttachments.length > 0);
+    }
+
+    function extractSpecTokens(text){
+      const specs = new Map();
+      const pattern = /(\d+(?:\.\d+)?)\s*(w|watt|watts|a|amp|amps|m|mod|module|modules|mm|sqmm|v|volt|volts|kv|kva|hp|ft|inch)\b/gi;
+      const unitMap = {
+        w:"w", watt:"w", watts:"w",
+        a:"a", amp:"a", amps:"a",
+        m:"m", mod:"m", module:"m", modules:"m",
+        mm:"mm", sqmm:"mm",
+        v:"v", volt:"v", volts:"v",
+        kv:"kv", kva:"kva", hp:"hp", ft:"ft", inch:"inch"
+      };
+      let m;
+      while((m = pattern.exec(String(text || ""))) !== null){
+        const unit = unitMap[m[2].toLowerCase()] || m[2].toLowerCase();
+        const val = Number(m[1]);
+        if(!specs.has(unit)) specs.set(unit, new Set());
+        specs.get(unit).add(val);
+      }
+      return specs;
+    }
+
+    function hasSpecConflict(specsA, specsB){
+      for(const [unit, valsA] of specsA.entries()){
+        if(!specsB.has(unit)) continue;
+        const valsB = specsB.get(unit);
+        const anyCommon = [...valsA].some(v => valsB.has(v));
+        if(!anyCommon) return true;
+      }
+      return false;
+    }
+
+    function findBestStockMatch(scanned){
+      if(!stockData.length) return { item: null, score: 0, matchedBy: "" };
+
+      const qBarcode = normalizeSearchText(scanned.barcode);
+      const qCode = normalizeSearchText(scanned.item_code);
+      const qName = normalizeSearchText(scanned.item_name);
+      const qHsn = String(scanned.hsn_code || "").replace(/\D/g, "");
+      const qSpecs = extractSpecTokens(`${scanned.item_code || ""} ${scanned.item_name || ""}`);
+
+      if(qBarcode){
+        const exactBc = stockData.find(it => normalizeSearchText(it.barcode) === qBarcode);
+        if(exactBc) return { item: exactBc, score: 100, matchedBy: "barcode" };
+      }
+      if(qCode){
+        const exactCode = stockData.find(it => normalizeSearchText(it.item_code) === qCode);
+        if(exactCode) return { item: exactCode, score: 98, matchedBy: "item_code" };
+      }
+      if(qName){
+        const exactName = stockData.find(it => normalizeSearchText(it.item_name) === qName);
+        if(exactName) return { item: exactName, score: 96, matchedBy: "item_name" };
+      }
+
+      const stopWords = new Set(["nos", "pcs", "pc", "box", "set", "mtr", "meter", "kg", "pkt", "pack", "the", "and", "with", "for", "of"]);
+      const qTokens = [...new Set(`${qCode} ${qName}`.split(" ").filter(t => t.length >= 2 && !stopWords.has(t)))];
+      if(!qTokens.length) return { item: null, score: 0, matchedBy: "" };
+
+      let best = null;
+      let bestScore = 0;
+
+      for(const item of stockData){
+        const sCode = normalizeSearchText(item.item_code);
+        const sName = normalizeSearchText(item.item_name);
+        const sBarcode = normalizeSearchText(item.barcode);
+        const hay = `${sCode} ${sName} ${sBarcode}`;
+        const sTokens = new Set(hay.split(" ").filter(t => t.length >= 2 && !stopWords.has(t)));
+        if(!sTokens.size) continue;
+
+        let score = 0;
+        if(qCode && sCode && (sCode === qCode || sCode.includes(qCode) || qCode.includes(sCode))){
+          score = Math.max(score, 84);
+        }
+        if(qName && sName && (sName.includes(qName) || qName.includes(sName))){
+          const lenRatio = Math.min(qName.length, sName.length) / Math.max(qName.length, sName.length, 1);
+          score = Math.max(score, 70 + lenRatio * 20);
+        }
+
+        let weightedHits = 0;
+        let totalWeight = 0;
+        for(const tok of qTokens){
+          const isModelOrNum = /\d/.test(tok);
+          const weight = isModelOrNum ? 2 : 1;
+          totalWeight += weight;
+          if(sTokens.has(tok)){
+            weightedHits += weight;
+          }else if(tok.length >= 4 && hay.includes(tok)){
+            weightedHits += weight * 0.65;
+          }
+        }
+
+        const recall = totalWeight > 0 ? weightedHits / totalWeight : 0;
+        let reverseHits = 0;
+        for(const tok of sTokens){
+          if(qTokens.includes(tok)) reverseHits++;
+        }
+        const precision = sTokens.size > 0 ? reverseHits / sTokens.size : 0;
+        const tokenScore = (recall * 0.65 + precision * 0.35) * 92;
+        score = Math.max(score, tokenScore);
+
+        if(qHsn && String(item.hsn_code || "").replace(/\D/g, "") === qHsn){
+          score += 6;
+        }
+
+        if(score >= 45 && qSpecs.size > 0){
+          const sSpecs = extractSpecTokens(`${item.item_code || ""} ${item.item_name || ""}`);
+          if(hasSpecConflict(qSpecs, sSpecs)){
+            score -= 48;
+          }
+        }
+
+        if(score > bestScore){
+          bestScore = score;
+          best = item;
+        }
+      }
+
+      if(best && bestScore >= 62){
+        return { item: best, score: Math.min(99, Math.round(bestScore)), matchedBy: "fuzzy" };
+      }
+      return { item: null, score: Math.round(bestScore), matchedBy: "" };
+    }
+
+    function extractStockTierPercents(stockItem){
+      if(!stockItem) return { p1p:"", p2p:"", p3p:"" };
+      const baseLanding = Number(stockItem.landing || stockItem.purchase_price_gst || stockItem.purchase_price || 0);
+      const calcPct = (savedPct, savedPrice) => {
+        const pctNum = Number(savedPct);
+        if(Number.isFinite(pctNum) && pctNum > 0) return fmt2(pctNum);
+        const priceNum = Number(savedPrice);
+        if(baseLanding > 0 && Number.isFinite(priceNum) && priceNum > 0){
+          return fmt2(((priceNum / baseLanding) - 1) * 100);
+        }
+        return "";
+      };
+      return {
+        p1p: calcPct(stockItem.price1_percent, stockItem.price1),
+        p2p: calcPct(stockItem.price2_percent, stockItem.price2),
+        p3p: calcPct(stockItem.price3_percent, stockItem.price3)
+      };
+    }
+
+    async function matchSupplierFromBill(invoice){
+      const rawGst = String(invoice.gst_number || "").trim().toUpperCase();
+      const rawName = String(invoice.supplier_name || "").trim().toUpperCase();
+      const rawAddress = String(invoice.supplier_address || "").trim().toUpperCase();
+
+      if(rawGst){
+        const { data } = await sb
+          .from("suppliers")
+          .select("supplier_id,name,gst_number,address")
+          .ilike("gst_number", rawGst)
+          .limit(1);
+        if(data && data.length){
+          const match = data[0];
+          return {
+            gst_number: (match.gst_number || rawGst).toUpperCase(),
+            supplier_name: (match.name || rawName).toUpperCase(),
+            supplier_address: (match.address || rawAddress).toUpperCase(),
+            matchedExisting: true
+          };
+        }
+      }
+
+      if(rawName && rawName.length >= 3){
+        const searchFragment = rawName.split(/\s+/).slice(0, 3).join(" ");
+        const { data } = await sb
+          .from("suppliers")
+          .select("supplier_id,name,gst_number,address")
+          .ilike("name", `%${searchFragment}%`)
+          .limit(5);
+        if(data && data.length){
+          const normRaw = normalizeSearchText(rawName);
+          const exact = data.find(s => normalizeSearchText(s.name) === normRaw)
+            || (data.length === 1 && !rawGst ? data[0] : null);
+          if(exact){
+            return {
+              gst_number: (rawGst || exact.gst_number || "").toUpperCase(),
+              supplier_name: (exact.name || rawName).toUpperCase(),
+              supplier_address: (exact.address || rawAddress).toUpperCase(),
+              matchedExisting: true
+            };
+          }
+        }
+      }
+
+      return {
+        gst_number: rawGst,
+        supplier_name: rawName,
+        supplier_address: rawAddress,
+        matchedExisting: false
+      };
+    }
+
+    function updateBillScanSummaryPills({ matchedCount, reviewCount, printedTotal, warnings, isDuplicate, supplierMatched }){
+      const pillsEl = byId("billScanPills");
+      if(!pillsEl) return;
+      const pills = [];
+
+      if(isDuplicate){
+        pills.push(`<span class="bill-pill err">Duplicate Invoice Blocked</span>`);
+      }else{
+        pills.push(`<span class="bill-pill ok">✓ ${matchedCount} Stock Matched</span>`);
+        if(reviewCount > 0){
+          pills.push(`<span class="bill-pill warn">⚠ ${reviewCount} New / Check</span>`);
+        }
+        pills.push(`<span class="bill-pill ${supplierMatched ? "ok" : "warn"}">${supplierMatched ? "✓ Known Supplier" : "New Supplier"}</span>`);
+
+        if(Number.isFinite(printedTotal) && printedTotal > 0){
+          const calcTotal = num(byId("invoiceAmount").value);
+          const diff = calcTotal - printedTotal;
+          if(Math.abs(diff) <= 1.0){
+            pills.push(`<span class="bill-pill ok">✓ Bill Total Matches (₹${fmt2(printedTotal)})</span>`);
+          }else{
+            const sign = diff > 0 ? "+" : "";
+            pills.push(`<span class="bill-pill warn">⚠ Bill ₹${fmt2(printedTotal)} vs Calc ₹${fmt2(calcTotal)} (${sign}₹${fmt2(diff)})</span>`);
+          }
+        }
+      }
+
+      if(warnings && warnings.length){
+        pills.push(`<span class="bill-pill warn" title="${escapeHtml(warnings.join(" | "))}">⚠ ${warnings.length} Note${warnings.length > 1 ? "s" : ""}</span>`);
+      }
+
+      pillsEl.innerHTML = pills.join("");
+    }
+
+    function loadBillScanDefaults(){
+      try{
+        const saved = JSON.parse(localStorage.getItem(BILL_SCAN_DEFAULTS_KEY) || "{}");
+        if(saved.dept && byId("scanDefaultDept")) byId("scanDefaultDept").value = saved.dept;
+        if(saved.p1 !== undefined && byId("scanDefaultP1")) byId("scanDefaultP1").value = saved.p1;
+        if(saved.p2 !== undefined && byId("scanDefaultP2")) byId("scanDefaultP2").value = saved.p2;
+        if(saved.p3 !== undefined && byId("scanDefaultP3")) byId("scanDefaultP3").value = saved.p3;
+      }catch(_){}
+    }
+
+    function applyScanDefaultsToMissingRows(){
+      const dept = byId("scanDefaultDept")?.value || "";
+      const p1 = byId("scanDefaultP1")?.value.trim() || "";
+      const p2 = byId("scanDefaultP2")?.value.trim() || "";
+      const p3 = byId("scanDefaultP3")?.value.trim() || "";
+
+      try{
+        localStorage.setItem(BILL_SCAN_DEFAULTS_KEY, JSON.stringify({ dept, p1, p2, p3 }));
+      }catch(_){}
+
+      if(!dept && !p1 && !p2 && !p3){
+        byId("billScanStatus").innerHTML = `<span class="warn">Enter at least a Department or P1% / P2% / P3% first, then click Apply.</span>`;
+        return;
+      }
+
+      let updatedRows = 0;
+      const rows = Array.from(document.querySelectorAll("#items .grid"));
+      rows.forEach(row => {
+        const f = getRowFields(row);
+        const hasItem = [f.code, f.name, f.barcode].some(el => String(el?.value || "").trim());
+        if(!hasItem) return;
+
+        let touched = false;
+        if(dept && !f.department.value){
+          f.department.value = dept;
+          touched = true;
+        }
+        const landingVal = num(f.landing?.value);
+        const purchGVal = num(f.purchG?.value);
+        const minSell = Math.max(landingVal, purchGVal);
+
+        if(p1 && (!f.p1p.value || num(f.p1g.value) <= minSell + 0.004)){
+          f.p1p.value = p1;
+          touched = true;
+        }
+        if(p2 && (!f.p2p.value || num(f.p2g.value) <= minSell + 0.004)){
+          f.p2p.value = p2;
+          touched = true;
+        }
+        if(p3 && (!f.p3p.value || num(f.p3g.value) <= minSell + 0.004)){
+          f.p3p.value = p3;
+          touched = true;
+        }
+
+        if(touched){
+          calculateRow(row, true);
+          updatedRows++;
+        }
+      });
+
+      updatePayableFromItems();
+      validateSellingPrices();
+      maybeEnableSave();
+      schedulePurchaseDraftSave();
+      byId("billScanStatus").innerHTML = updatedRows
+        ? `<span class="ok">Applied defaults to ${updatedRows} row${updatedRows === 1 ? "" : "s"}. Review and click Save Purchase when ready.</span>`
+        : `<span class="ok">All rows already have Department and valid selling prices filled.</span>`;
+    }
+
+    async function callPurchaseBillScanApi(preparedFiles, signal){
+      const endpoints = getPurchaseBillScanEndpoints();
+      let lastError = null;
+      const payload = JSON.stringify({
+        files: preparedFiles.map(file => ({
+          data: file.data,
+          mimeType: file.mimeType,
+          name: file.name
+        }))
+      });
+
+      for(let i = 0; i < endpoints.length; i++){
+        const endpoint = endpoints[i];
+        const hasFallback = i < endpoints.length - 1;
+        try{
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: payload,
+            signal
+          });
+          const rawText = await response.text();
+          let data;
+          try{
+            data = JSON.parse(rawText);
+          }catch(_){
+            if(response.status === 404 && hasFallback){
+              lastError = new Error("Primary scanner endpoint returned 404; trying fallback server.");
+              continue;
+            }
+            throw new Error(
+              response.status === 404
+                ? "Bill Scanner API (/api/purchase-bill-scan) is not running on the backend yet. Start or deploy the updated server.js."
+                : `Bill Scanner server returned an invalid response (${response.status}).`
+            );
+          }
+          if(!response.ok){
+            if(response.status === 404 && hasFallback){
+              lastError = new Error(data.error || "Endpoint not found");
+              continue;
+            }
+            throw new Error(data.error || `Bill scan failed (${response.status})`);
+          }
+          return data;
+        }catch(err){
+          if(err.name === "AbortError") throw err;
+          lastError = err;
+          if(hasFallback) continue;
+          if(err instanceof TypeError){
+            throw new Error(`Cannot reach the Bill Scanner server (${new URL(endpoint).origin}). Start server.js locally or deploy it.`);
+          }
+          throw err;
+        }
+      }
+      throw lastError || new Error("Bill scan failed.");
+    }
+
+    async function handleBillScanFiles(fileList){
+      const files = Array.from(fileList || []).filter(Boolean).slice(0, 6);
+      if(!files.length || billScanInProgress) return;
+
+      const statusEl = byId("billScanStatus");
+      const takeBtn = byId("takeBillPhotoBtn");
+      const uploadBtn = byId("uploadBillPhotoBtn");
+
+      const existingNonEmptyItems = collectItems();
+      const hasExistingFormData = existingNonEmptyItems.length > 0 || Boolean(byId("invoiceNumber").value.trim());
+      if(hasExistingFormData && !confirm("Replace the current invoice & items on this page with the scanned bill?")){
+        byId("billCameraInput").value = "";
+        byId("billUploadInput").value = "";
+        return;
+      }
+
+      billScanInProgress = true;
+      if(takeBtn) takeBtn.disabled = true;
+      if(uploadBtn) uploadBtn.disabled = true;
+
+      let secondsLeft = 120;
+      const updateTimerText = (prefix) => {
+        statusEl.innerHTML = `<span class="warn">${escapeHtml(prefix)} (${secondsLeft}s remaining — please keep this tab open)</span>`;
+      };
+      updateTimerText(`Preparing ${files.length} bill file${files.length > 1 ? "s" : ""}...`);
+
+      const timerId = setInterval(() => {
+        secondsLeft = Math.max(0, secondsLeft - 1);
+        updateTimerText(`Scanning ${files.length} bill page${files.length > 1 ? "s" : ""} with AI & extracting items...`);
+      }, 1000);
+
+      const controller = new AbortController();
+      const abortTimer = setTimeout(() => controller.abort(), 120000);
+
+      try{
+        const prepared = [];
+        for(const file of files){
+          prepared.push(await prepareBillScanFile(file));
+        }
+
+        clearBillScanPreview();
+        billScanAttachments = prepared;
+        renderBillThumbnails();
+        updateTimerText(`Scanning ${prepared.length} bill page${prepared.length > 1 ? "s" : ""} with AI & extracting items...`);
+
+        const result = await callPurchaseBillScanApi(prepared, controller.signal);
+        const extractedInvoice = result.invoice || {};
+        const extractedItems = Array.isArray(result.items) ? result.items : [];
+        const warnings = Array.isArray(result.warnings) ? [...result.warnings] : [];
+
+        if(!extractedItems.length && !extractedInvoice.invoice_number && !extractedInvoice.gst_number){
+          throw new Error("Could not read invoice details or items from this image. Try a clearer, well-lit, straight photo.");
+        }
+
+        const matchedSupplier = await matchSupplierFromBill(extractedInvoice);
+        byId("gstNumber").value = matchedSupplier.gst_number || "";
+        byId("supplierName").value = matchedSupplier.supplier_name || "";
+        byId("supplierAddress").value = matchedSupplier.supplier_address || "";
+        byId("invoiceNumber").value = extractedInvoice.invoice_number || "";
+        if(extractedInvoice.invoice_date){
+          byId("invoiceDate").value = extractedInvoice.invoice_date;
+        }else{
+          warnings.push("Invoice date was not clearly readable; please verify the date.");
+        }
+        byId("specialDiscount").value = fmt2(num(extractedInvoice.special_discount || 0));
+
+        const isDup = await checkDuplicateInvoice();
+        if(isDup){
+          updateBillScanSummaryPills({
+            matchedCount: 0,
+            reviewCount: extractedItems.length,
+            printedTotal: extractedInvoice.invoice_amount,
+            warnings,
+            isDuplicate: true,
+            supplierMatched: matchedSupplier.matchedExisting
+          });
+          statusEl.innerHTML = `<span class="err">Duplicate invoice detected (${escapeHtml(extractedInvoice.invoice_number || "same bill")}). Items were not added so you don't enter this bill twice.</span>`;
+          return;
+        }
+
+        byId("items").innerHTML = "";
+        let matchedCount = 0;
+        let reviewCount = 0;
+
+        for(const scanned of extractedItems){
+          const match = findBestStockMatch(scanned);
+          const stockItem = match.item;
+          const hsnCode = scanned.hsn_code || stockItem?.hsn_code || "";
+          let gstPercent = num(scanned.gst_percent);
+          if(!gstPercent && stockItem?.gst_percent){
+            gstPercent = num(stockItem.gst_percent);
+          }
+          if(!gstPercent && hsnCode){
+            const hsnRecord = findHSN(hsnCode);
+            if(hsnRecord) gstPercent = num(hsnRecord.gst_percent);
+          }
+
+          const tiers = extractStockTierPercents(stockItem);
+          const itemCode = stockItem?.item_code || scanned.item_code || "";
+          const barcode = stockItem?.barcode || scanned.barcode || itemCode || "";
+          const itemName = stockItem?.item_name || scanned.item_name || "";
+          const department = stockItem?.department || "";
+
+          const row = newItemRow({
+            _skipScroll: true,
+            hsn_code: hsnCode,
+            item_code: itemCode,
+            barcode,
+            item_name: itemName,
+            department,
+            quantity: scanned.quantity || 1,
+            price: scanned.price || 0,
+            discount_percent: scanned.discount_percent || 0,
+            gst_percent: gstPercent,
+            price1_percent: tiers.p1p,
+            price2_percent: tiers.p2p,
+            price3_percent: tiers.p3p
+          });
+
+          if(row){
+            calculateRow(row, true);
+            const needsCheck = !stockItem || Number(scanned.confidence || 0) < 0.65 || !itemCode || Boolean(scanned.note);
+            row.classList.add(needsCheck ? "scan-row-review" : "scan-row-matched");
+            const reasons = [];
+            if(stockItem){
+              reasons.push(`Matched stock: ${stockItem.item_code} (${match.score}%)`);
+            }else{
+              reasons.push("New item (not matched in stock) — check Item Code, Dept & P1/P2/P3");
+            }
+            if(scanned.item_name && stockItem && normalizeSearchText(scanned.item_name) !== normalizeSearchText(stockItem.item_name)){
+              reasons.push(`Bill text: ${scanned.item_name}`);
+            }
+            if(scanned.note) reasons.push(`Note: ${scanned.note}`);
+            row.title = reasons.join(" | ");
+
+            if(needsCheck) reviewCount++;
+            else matchedCount++;
+          }
+        }
+
+        if(!extractedItems.length){
+          newItemRow({ _skipScroll: true });
+        }
+
+        updatePayableFromItems();
+
+        const printedTotal = num(extractedInvoice.invoice_amount);
+        const printedRoundOff = num(extractedInvoice.round_off);
+        lastScannedBillTotal = printedTotal > 0 ? printedTotal : null;
+
+        if(printedTotal > 0 && Math.abs(printedRoundOff) > 0 && Math.abs(printedRoundOff) <= 5){
+          const gross = getItemsGrossTotal();
+          const spd = num(byId("specialDiscount").value);
+          const withBillRoundOff = gross - spd + printedRoundOff;
+          if(Math.abs(withBillRoundOff - printedTotal) <= 0.05){
+            byId("roundOff").value = fmt2(printedRoundOff);
+            updateInvoiceAmount();
+          }
+        }
+
+        validateSellingPrices();
+        maybeEnableSave();
+        schedulePurchaseDraftSave();
+
+        updateBillScanSummaryPills({
+          matchedCount,
+          reviewCount,
+          printedTotal,
+          warnings,
+          isDuplicate: false,
+          supplierMatched: matchedSupplier.matchedExisting
+        });
+
+        const missingHeader = [];
+        if(!byId("gstNumber").value.trim()) missingHeader.push("GST number");
+        if(!byId("invoiceNumber").value.trim()) missingHeader.push("Invoice number");
+        if(!byId("invoiceDate").value.trim()) missingHeader.push("Invoice date");
+
+        const extraNotes = [];
+        if(missingHeader.length){
+          extraNotes.push(`Missing header field(s): ${missingHeader.join(", ")} — fill to unlock Save.`);
+        }
+        if(reviewCount > 0){
+          extraNotes.push(`Amber-bordered rows need a quick check (Item Code / Dept / P1-P3).`);
+        }
+        if(warnings.length){
+          extraNotes.push(warnings.join(" "));
+        }
+
+        statusEl.innerHTML = `<span class="ok">✓ Scanned ${extractedItems.length} item${extractedItems.length === 1 ? "" : "s"} from ${prepared.length} page${prepared.length > 1 ? "s" : ""}.</span>${extraNotes.length ? ` <span class="warn">${escapeHtml(extraNotes.join(" "))}</span>` : ` <span class="ok">Review totals and click Save Purchase.</span>`}`;
+      }catch(error){
+        const msg = error?.name === "AbortError"
+          ? "Bill scan timed out after 120 seconds. The AI server may be waking up — please try again."
+          : (error?.message || "Bill scan failed.");
+        statusEl.innerHTML = `<span class="err">Bill scan failed: ${escapeHtml(msg)}</span>`;
+      }finally{
+        clearInterval(timerId);
+        clearTimeout(abortTimer);
+        billScanInProgress = false;
+        if(takeBtn) takeBtn.disabled = false;
+        if(uploadBtn) uploadBtn.disabled = false;
+        byId("billCameraInput").value = "";
+        byId("billUploadInput").value = "";
+      }
+    }
+
+    function setupBillPhotoScanner(){
+      loadBillScanDefaults();
+
+      byId("takeBillPhotoBtn")?.addEventListener("click", () => byId("billCameraInput")?.click());
+      byId("uploadBillPhotoBtn")?.addEventListener("click", () => byId("billUploadInput")?.click());
+      byId("billCameraInput")?.addEventListener("change", e => handleBillScanFiles(e.target.files));
+      byId("billUploadInput")?.addEventListener("change", e => handleBillScanFiles(e.target.files));
+      byId("clearBillScanBtn")?.addEventListener("click", clearBillScanPreview);
+      byId("applyScanDefaultsBtn")?.addEventListener("click", applyScanDefaultsToMissingRows);
+
+      byId("billZoomInBtn")?.addEventListener("click", () => updateBillLightboxZoom(0.25));
+      byId("billZoomOutBtn")?.addEventListener("click", () => updateBillLightboxZoom(-0.25));
+      byId("billZoomResetBtn")?.addEventListener("click", () => updateBillLightboxZoom(0, true));
+      byId("billLightboxCloseBtn")?.addEventListener("click", closeBillLightbox);
+      byId("billLightbox")?.addEventListener("click", e => {
+        if(e.target === byId("billLightbox")) closeBillLightbox();
+      });
+      document.addEventListener("keydown", e => {
+        if(e.key === "Escape" && byId("billLightbox")?.classList.contains("open")){
+          closeBillLightbox();
+        }
+      });
+
+      const dropzone = byId("billScanDropzone");
+      if(dropzone){
+        ["dragenter", "dragover"].forEach(evt => {
+          dropzone.addEventListener(evt, e => {
+            e.preventDefault();
+            dropzone.classList.add("drag-over");
+          });
+        });
+        ["dragleave", "drop"].forEach(evt => {
+          dropzone.addEventListener(evt, e => {
+            e.preventDefault();
+            dropzone.classList.remove("drag-over");
+          });
+        });
+        dropzone.addEventListener("drop", e => {
+          const dropped = e.dataTransfer?.files;
+          if(dropped && dropped.length) handleBillScanFiles(dropped);
+        });
+      }
+
+      document.addEventListener("paste", e => {
+        const activeTag = document.activeElement?.tagName;
+        if(activeTag === "INPUT" || activeTag === "TEXTAREA") return;
+        const items = Array.from(e.clipboardData?.items || []);
+        const imageFiles = items
+          .filter(it => it.kind === "file" && (it.type.startsWith("image/") || it.type === "application/pdf"))
+          .map(it => it.getAsFile())
+          .filter(Boolean);
+        if(imageFiles.length){
+          e.preventDefault();
+          handleBillScanFiles(imageFiles);
+        }
+      });
+    }
+
     (async function(){
       const editId = Number(new URLSearchParams(location.search).get("edit") || 0);
       if(!editId){
@@ -2705,6 +3912,7 @@ if (baseLanding > 0) {
       }
       await pageLoading.run("Loading purchase data...", async () => {
       setupColumnControls();
+      setupBillPhotoScanner();
       await initInvoice();
       await Promise.all([loadStockData(), loadHSNData()]);
       if(editId){

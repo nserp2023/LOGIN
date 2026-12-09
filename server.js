@@ -639,6 +639,317 @@ Return JSON only as an array. Each item must have:
     }
 });
 
+function normalizePurchaseBillDate(rawDate) {
+    const value = String(rawDate || "").trim();
+    if (!value) return "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+    const dmy = value.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);
+    if (dmy) {
+        const day = String(Number(dmy[1])).padStart(2, "0");
+        const month = String(Number(dmy[2])).padStart(2, "0");
+        const yearNum = Number(dmy[3]);
+        const year = yearNum < 100 ? String(2000 + yearNum) : String(yearNum);
+        if (Number(month) >= 1 && Number(month) <= 12 && Number(day) >= 1 && Number(day) <= 31) {
+            return `${year}-${month}-${day}`;
+        }
+    }
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toISOString().slice(0, 10);
+    }
+    return "";
+}
+
+function normalizePurchaseBillGstin(raw) {
+    return String(raw || "")
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, "")
+        .slice(0, 20);
+}
+
+function toSafeNumber(value, fallback = 0) {
+    if (value === null || value === undefined || value === "") return fallback;
+    const cleaned = typeof value === "string" ? value.replace(/[,₹\s%]/g, "") : value;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : fallback;
+}
+
+app.post("/api/purchase-bill-scan", async (req, res) => {
+    try {
+        if (!GEMINI_API_KEY) {
+            return res.status(500).json({ error: "GEMINI_API_KEY is missing in .env" });
+        }
+
+        const body = req.body || {};
+        let rawFiles = Array.isArray(body.files) ? body.files : [];
+        if (!rawFiles.length && body.imageBase64) {
+            rawFiles = [{ data: body.imageBase64, mimeType: body.mimeType || "image/jpeg", name: body.fileName || "bill.jpg" }];
+        }
+
+        const allowedMimeTypes = new Set([
+            "image/jpeg",
+            "image/jpg",
+            "image/png",
+            "image/webp",
+            "image/heic",
+            "image/heif",
+            "application/pdf"
+        ]);
+
+        const preparedFiles = rawFiles
+            .slice(0, 6)
+            .map(file => {
+                const rawData = String(file?.data || file?.base64 || "").replace(/^data:[^;]+;base64,/, "").trim();
+                const mimeType = String(file?.mimeType || "image/jpeg").toLowerCase().trim();
+                return {
+                    data: rawData,
+                    mimeType: mimeType === "image/jpg" ? "image/jpeg" : mimeType
+                };
+            })
+            .filter(file => file.data && allowedMimeTypes.has(file.mimeType));
+
+        if (!preparedFiles.length) {
+            return res.status(400).json({ error: "Upload at least one clear purchase bill image (JPG, PNG, WebP) or PDF." });
+        }
+
+        const prompt = `You are an expert Indian GST purchase-invoice data extraction system for an electrical, lighting, and plumbing shop (VAJRA LIGHTS).
+Carefully read EVERY page of the attached supplier purchase invoice / tax invoice / bill photo(s) or PDF and extract ALL header details and EVERY line item accurately.
+
+CRITICAL RULES:
+1. SUPPLIER vs BUYER:
+   - Extract the SELLER / SUPPLIER's GSTIN (15-character Indian GSTIN), supplier business name, and supplier address (usually at the top letterhead).
+   - NEVER extract the buyer/customer/bill-to/consignee ("VAJRA LIGHTS" or the receiving shop) as the supplier.
+2. INVOICE HEADER:
+   - invoice_number: exact invoice/bill number as printed.
+   - invoice_date: convert to YYYY-MM-DD format. Remember Indian invoices use DD/MM/YYYY or DD-MM-YYYY (e.g., 09/12/2026 -> 2026-12-09).
+   - invoice_amount: the final Grand Total / Net Invoice Value printed on the bill.
+   - special_discount: any overall bill-level / invoice-level cash/special/additional discount (positive number, 0 if none). Do NOT double-count line-item discounts here.
+   - round_off: signed round-off amount printed on the bill (e.g., -0.45 or 0.30, 0 if none).
+   - other_charges: total of any extra bill-level charges like freight/packing/delivery if printed (0 if none), and note them in warnings.
+3. LINE ITEMS (extract EVERY single product row across all pages, in reading order):
+   - hsn_code: HSN/SAC code printed for that row (digits only when clear, e.g. "8536", "9405", or "" if absent).
+   - item_code: supplier SKU / product code / catalog code / model code if printed separately (or "" if absent).
+   - barcode: barcode / EAN if printed (or "" if absent).
+   - item_name: complete, clean product description / name (include brand, model, wattage, size, colour if printed; do not include serial numbers like "1.", "2.").
+   - quantity: numeric billed quantity (do not confuse free/scheme qty unless billed; if pcs/nos/mtr/box, put numeric qty).
+   - unit: unit of measure such as NOS, PCS, MTR, BOX, SET, KG, or "".
+   - price: unit rate BEFORE line discount and BEFORE GST (taxable unit rate). If the invoice only prints a GST-inclusive unit rate, convert it to the pre-tax rate (rate / (1 + gst_percent/100)) OR provide the printed rate and set rate_includes_gst = true.
+   - discount_percent: percentage discount for this line (0 if none). If the bill prints a discount amount instead of %, also populate discount_amount.
+   - discount_amount: line discount amount if printed (0 if none).
+   - taxable_amount: line taxable value after line discount and before GST (0 if not printed).
+   - gst_percent: TOTAL GST percentage for this item (for example, if CGST 9% + SGST 9%, gst_percent MUST be 18; if CGST 6% + SGST 6%, gst_percent MUST be 12; if IGST 18%, gst_percent is 18). If GST% is not shown on each row, look at the HSN/Tax summary table at the bottom of the bill.
+   - cgst_percent, sgst_percent, igst_percent: individual tax rates if visible (0 otherwise).
+   - line_total: final line total (after discount and tax if printed, or taxable total).
+   - mrp: printed MRP if present (0 otherwise).
+   - confidence: number from 0 to 1 indicating how clearly readable this line is.
+   - note: brief note only if something on this line is blurry, handwritten, or uncertain; otherwise "".
+4. MULTI-PAGE BILLS:
+   - If multiple images/pages are attached, combine all items from all pages into one single list without duplicating header rows, subtotal rows, brought-forward/carried-forward rows, or tax-summary rows.
+5. NEVER invent items or numbers that are not on the bill. Return clean JSON matching the schema.`;
+
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_IMAGE_MODEL)}:generateContent`;
+        const geminiRes = await axios.post(
+            endpoint,
+            {
+                contents: [{
+                    parts: [
+                        { text: prompt },
+                        ...preparedFiles.map(file => ({
+                            inlineData: {
+                                mimeType: file.mimeType,
+                                data: file.data
+                            }
+                        }))
+                    ]
+                }],
+                generationConfig: {
+                    temperature: 0.05,
+                    maxOutputTokens: 16384,
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            invoice: {
+                                type: "OBJECT",
+                                properties: {
+                                    gst_number: { type: "STRING" },
+                                    supplier_name: { type: "STRING" },
+                                    supplier_address: { type: "STRING" },
+                                    invoice_number: { type: "STRING" },
+                                    invoice_date: { type: "STRING" },
+                                    invoice_amount: { type: "NUMBER" },
+                                    special_discount: { type: "NUMBER" },
+                                    round_off: { type: "NUMBER" },
+                                    other_charges: { type: "NUMBER" },
+                                    taxable_total: { type: "NUMBER" },
+                                    tax_total: { type: "NUMBER" },
+                                    rate_includes_gst: { type: "BOOLEAN" }
+                                },
+                                required: ["gst_number", "supplier_name", "supplier_address", "invoice_number", "invoice_date", "invoice_amount", "special_discount", "round_off"]
+                            },
+                            items: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        hsn_code: { type: "STRING" },
+                                        item_code: { type: "STRING" },
+                                        barcode: { type: "STRING" },
+                                        item_name: { type: "STRING" },
+                                        quantity: { type: "NUMBER" },
+                                        unit: { type: "STRING" },
+                                        price: { type: "NUMBER" },
+                                        discount_percent: { type: "NUMBER" },
+                                        discount_amount: { type: "NUMBER" },
+                                        taxable_amount: { type: "NUMBER" },
+                                        gst_percent: { type: "NUMBER" },
+                                        cgst_percent: { type: "NUMBER" },
+                                        sgst_percent: { type: "NUMBER" },
+                                        igst_percent: { type: "NUMBER" },
+                                        line_total: { type: "NUMBER" },
+                                        mrp: { type: "NUMBER" },
+                                        rate_includes_gst: { type: "BOOLEAN" },
+                                        confidence: { type: "NUMBER" },
+                                        note: { type: "STRING" }
+                                    },
+                                    required: ["item_name", "quantity", "price", "discount_percent", "gst_percent", "confidence"]
+                                }
+                            },
+                            warnings: {
+                                type: "ARRAY",
+                                items: { type: "STRING" }
+                            }
+                        },
+                        required: ["invoice", "items", "warnings"]
+                    }
+                }
+            },
+            {
+                headers: {
+                    "Content-Type": "application/json",
+                    "x-goog-api-key": GEMINI_API_KEY
+                },
+                timeout: 120000,
+                maxBodyLength: Infinity
+            }
+        );
+
+        const parsed = parseModelJson(getGeminiText(geminiRes), {});
+        const rawInv = parsed.invoice || {};
+        const warnings = Array.isArray(parsed.warnings)
+            ? parsed.warnings.map(w => String(w || "").trim()).filter(Boolean).slice(0, 12)
+            : [];
+
+        const invoice = {
+            gst_number: normalizePurchaseBillGstin(rawInv.gst_number),
+            supplier_name: String(rawInv.supplier_name || "").trim().toUpperCase().slice(0, 200),
+            supplier_address: String(rawInv.supplier_address || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 400),
+            invoice_number: String(rawInv.invoice_number || "").trim().toUpperCase().slice(0, 80),
+            invoice_date: normalizePurchaseBillDate(rawInv.invoice_date),
+            invoice_amount: Number(toSafeNumber(rawInv.invoice_amount, 0).toFixed(2)),
+            special_discount: Number(Math.max(0, toSafeNumber(rawInv.special_discount, 0)).toFixed(2)),
+            round_off: Number(toSafeNumber(rawInv.round_off, 0).toFixed(2)),
+            other_charges: Number(toSafeNumber(rawInv.other_charges, 0).toFixed(2)),
+            taxable_total: Number(toSafeNumber(rawInv.taxable_total, 0).toFixed(2)),
+            tax_total: Number(toSafeNumber(rawInv.tax_total, 0).toFixed(2)),
+            rate_includes_gst: rawInv.rate_includes_gst === true
+        };
+
+        if (invoice.other_charges > 0) {
+            warnings.push(`Bill includes extra charges (freight/packing/other) of ₹${invoice.other_charges.toFixed(2)}. Adjust Landing or Round Off if needed.`);
+        }
+
+        const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
+        const items = rawItems.slice(0, 250).map(row => {
+            const qty = Math.max(0, toSafeNumber(row.quantity, 0));
+            let price = Math.max(0, toSafeNumber(row.price, 0));
+            let discPct = Math.max(0, Math.min(100, toSafeNumber(row.discount_percent, 0)));
+            const discAmt = Math.max(0, toSafeNumber(row.discount_amount, 0));
+            const taxableAmt = Math.max(0, toSafeNumber(row.taxable_amount, 0));
+            const cgst = Math.max(0, toSafeNumber(row.cgst_percent, 0));
+            const sgst = Math.max(0, toSafeNumber(row.sgst_percent, 0));
+            const igst = Math.max(0, toSafeNumber(row.igst_percent, 0));
+            let gstPct = Math.max(0, toSafeNumber(row.gst_percent, 0));
+
+            if (gstPct === 0) {
+                if (cgst + sgst > 0) gstPct = cgst + sgst;
+                else if (igst > 0) gstPct = igst;
+            } else if (cgst > 0 && sgst > 0 && Math.abs(gstPct - cgst) < 0.01 && Math.abs(cgst - sgst) < 0.01) {
+                // Guard against Gemini returning half-rate (e.g. 9 instead of 18 when CGST=9 and SGST=9)
+                gstPct = cgst + sgst;
+            }
+
+            if (price === 0 && taxableAmt > 0 && qty > 0) {
+                price = taxableAmt / qty;
+            }
+
+            const isInclusive = row.rate_includes_gst === true || invoice.rate_includes_gst === true;
+            if (isInclusive && gstPct > 0 && price > 0) {
+                const expectedTaxableIfExclusive = qty * price * (1 - discPct / 100);
+                const expectedTaxableIfInclusive = expectedTaxableIfExclusive / (1 + gstPct / 100);
+                if (taxableAmt > 0) {
+                    if (Math.abs(expectedTaxableIfInclusive - taxableAmt) < Math.abs(expectedTaxableIfExclusive - taxableAmt)) {
+                        price = price / (1 + gstPct / 100);
+                    }
+                } else {
+                    price = price / (1 + gstPct / 100);
+                }
+            } else if (gstPct > 0 && price > 0 && qty > 0 && taxableAmt > 0 && discPct === 0) {
+                const gross = qty * price;
+                const excl = gross / (1 + gstPct / 100);
+                if (Math.abs(excl - taxableAmt) / taxableAmt < 0.015 && Math.abs(gross - taxableAmt) / taxableAmt > 0.03) {
+                    price = price / (1 + gstPct / 100);
+                }
+            }
+
+            if (discPct === 0 && discAmt > 0 && qty > 0 && price > 0) {
+                const gross = qty * price;
+                if (gross > 0 && discAmt <= gross) {
+                    discPct = (discAmt / gross) * 100;
+                }
+            } else if (discPct === 0 && taxableAmt > 0 && qty > 0 && price > 0) {
+                const gross = qty * price;
+                if (taxableAmt < gross - 0.05 && (gross - taxableAmt) / gross < 0.85) {
+                    discPct = ((gross - taxableAmt) / gross) * 100;
+                }
+            }
+
+            return {
+                hsn_code: String(row.hsn_code || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16),
+                item_code: String(row.item_code || "").trim().toUpperCase().slice(0, 80),
+                barcode: String(row.barcode || "").trim().toUpperCase().slice(0, 80),
+                item_name: String(row.item_name || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 240),
+                quantity: Number((qty || 1).toFixed(3)),
+                unit: String(row.unit || "").trim().toUpperCase().slice(0, 20),
+                price: Number(price.toFixed(4)),
+                discount_percent: Number(discPct.toFixed(2)),
+                gst_percent: Number(gstPct.toFixed(2)),
+                taxable_amount: Number(taxableAmt.toFixed(2)),
+                line_total: Number(toSafeNumber(row.line_total, 0).toFixed(2)),
+                mrp: Number(toSafeNumber(row.mrp, 0).toFixed(2)),
+                confidence: Math.max(0, Math.min(1, toSafeNumber(row.confidence, 0.8))),
+                note: String(row.note || "").trim().slice(0, 200)
+            };
+        }).filter(item => item.item_name || item.item_code || item.hsn_code);
+
+        res.json({
+            invoice,
+            items,
+            warnings,
+            pagesScanned: preparedFiles.length,
+            model: GEMINI_IMAGE_MODEL
+        });
+    } catch (err) {
+        const status = err.response?.status;
+        const apiMessage = err.response?.data?.error?.message;
+        const message = apiMessage || err.message || "Purchase bill scan failed";
+        console.error("Purchase bill scan error:", err.response?.data || err.message);
+        res.status(status === 429 || status === 503 ? status : 500).json({
+            error: status ? `Gemini ${status}: ${message}` : message
+        });
+    }
+});
+
 async function sendAudio(to, mediaId) {
     return axios.post(
         `https://graph.facebook.com/v23.0/${PHONE_NUMBER_ID}/messages`,

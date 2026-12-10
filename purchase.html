@@ -3135,15 +3135,76 @@ if (baseLanding > 0) {
       const isLocal = ["localhost", "127.0.0.1", "::1", ""].includes(window.location.hostname);
       if(isLocal){
         const localOrigin = window.location.port === "3000" ? window.location.origin : "http://localhost:3000";
-        return [`${localOrigin}/api/purchase-bill-scan`];
-      }
-      if(window.location.hostname.endsWith("github.io")){
         return [
-          "https://nserp-vajra-voice-api.onrender.com/api/purchase-bill-scan",
+          `${localOrigin}/api/purchase-bill-scan`,
           "https://vajra-billing.onrender.com/api/purchase-bill-scan"
         ];
       }
-      return [`${window.location.origin}/api/purchase-bill-scan`];
+      if(window.location.hostname.endsWith("github.io")){
+        return [
+          "https://vajra-billing.onrender.com/api/purchase-bill-scan",
+          "https://nserp-vajra-voice-api.onrender.com/api/purchase-bill-scan"
+        ];
+      }
+      return [
+        `${window.location.origin}/api/purchase-bill-scan`,
+        "https://vajra-billing.onrender.com/api/purchase-bill-scan"
+      ];
+    }
+
+    let billPdfJsPromise = null;
+    async function loadBillPdfJs(){
+      if(window.pdfjsLib) return window.pdfjsLib;
+      if(billPdfJsPromise) return billPdfJsPromise;
+      billPdfJsPromise = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+        script.onload = () => {
+          if(!window.pdfjsLib){
+            reject(new Error("PDF reader failed to initialize."));
+            return;
+          }
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+            "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+          resolve(window.pdfjsLib);
+        };
+        script.onerror = () => reject(new Error("Could not load PDF reader."));
+        document.head.appendChild(script);
+      });
+      return billPdfJsPromise;
+    }
+
+    async function renderPdfFileToJpegPages(file, maxPages = 6){
+      const pdfjs = await loadBillPdfJs();
+      const buffer = await file.arrayBuffer();
+      const pdf = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
+      const total = Math.min(pdf.numPages || 0, maxPages);
+      if(!total) throw new Error(`PDF "${file.name || "bill.pdf"}" has no readable pages.`);
+      const pages = [];
+      for(let pageNum = 1; pageNum <= total; pageNum++){
+        const page = await pdf.getPage(pageNum);
+        const baseViewport = page.getViewport({ scale: 1 });
+        const targetMax = 2100;
+        const scale = Math.max(1.5, Math.min(3.0, targetMax / Math.max(baseViewport.width || 1, baseViewport.height || 1)));
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(viewport.width));
+        canvas.height = Math.max(1, Math.round(viewport.height));
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const jpegUrl = canvas.toDataURL("image/jpeg", 0.9);
+        pages.push({
+          name: `${(file.name || "bill.pdf").replace(/\.pdf$/i, "")} (p.${pageNum})`,
+          mimeType: "image/jpeg",
+          data: jpegUrl.split(",")[1] || "",
+          previewUrl: jpegUrl,
+          isPdf: false,
+          revokeOnClear: false
+        });
+      }
+      return pages;
     }
 
     function readFileAsDataUrl(file){
@@ -3161,19 +3222,28 @@ if (baseLanding > 0) {
       const isPdf = type === "application/pdf" || /\.pdf$/i.test(name);
 
       if(isPdf){
-        if(file.size > 20 * 1024 * 1024){
-          throw new Error(`PDF "${name}" is larger than 20 MB. Please compress it or upload bill photos.`);
+        if(file.size > 25 * 1024 * 1024){
+          throw new Error(`PDF "${name}" is larger than 25 MB. Please compress it or upload bill photos.`);
+        }
+        // Large scanned PDFs convert cleanly into compressed page images in-browser.
+        if(file.size > 5 * 1024 * 1024){
+          try{
+            return await renderPdfFileToJpegPages(file, 6);
+          }catch(pdfErr){
+            console.warn("PDF page render failed, trying raw PDF upload:", pdfErr);
+          }
         }
         const dataUrl = await readFileAsDataUrl(file);
         const base64 = dataUrl.split(",")[1] || "";
-        return {
+        return [{
           name,
           mimeType: "application/pdf",
           data: base64,
           previewUrl: URL.createObjectURL(file),
           isPdf: true,
-          revokeOnClear: true
-        };
+          revokeOnClear: true,
+          sourceFile: file
+        }];
       }
 
       if(!type.startsWith("image/") && !/\.(jpe?g|png|webp|heic|heif)$/i.test(name)){
@@ -3181,7 +3251,7 @@ if (baseLanding > 0) {
       }
 
       const rawDataUrl = await readFileAsDataUrl(file);
-      return await new Promise((resolve, reject) => {
+      const imgPrepared = await new Promise((resolve, reject) => {
         const img = new Image();
         img.onerror = () => {
           const fallbackBase64 = rawDataUrl.split(",")[1] || "";
@@ -3220,6 +3290,7 @@ if (baseLanding > 0) {
         };
         img.src = rawDataUrl;
       });
+      return [imgPrepared];
     }
 
     function openBillLightbox(index){
@@ -3607,11 +3678,12 @@ if (baseLanding > 0) {
           });
           const rawText = await response.text();
           let data;
+          const retryableStatus = [404, 500, 502, 503, 504].includes(response.status);
           try{
             data = JSON.parse(rawText);
           }catch(_){
-            if(response.status === 404 && hasFallback){
-              lastError = new Error("Primary scanner endpoint returned 404; trying fallback server.");
+            if(retryableStatus && hasFallback){
+              lastError = new Error(`Scanner server returned HTTP ${response.status}; trying fallback server.`);
               continue;
             }
             throw new Error(
@@ -3621,8 +3693,8 @@ if (baseLanding > 0) {
             );
           }
           if(!response.ok){
-            if(response.status === 404 && hasFallback){
-              lastError = new Error(data.error || "Endpoint not found");
+            if(retryableStatus && hasFallback){
+              lastError = new Error(data.error || `Server error (${response.status})`);
               continue;
             }
             throw new Error(data.error || `Bill scan failed (${response.status})`);
@@ -3676,23 +3748,82 @@ if (baseLanding > 0) {
       const abortTimer = setTimeout(() => controller.abort(), 120000);
 
       try{
-        const prepared = [];
+        let prepared = [];
         for(const file of files){
-          prepared.push(await prepareBillScanFile(file));
+          const items = await prepareBillScanFile(file);
+          prepared.push(...items);
         }
+        prepared = prepared.slice(0, 6);
 
         clearBillScanPreview();
         billScanAttachments = prepared;
         renderBillThumbnails();
         updateTimerText(`Scanning ${prepared.length} bill page${prepared.length > 1 ? "s" : ""} with AI & extracting items...`);
 
-        const result = await callPurchaseBillScanApi(prepared, controller.signal);
-        const extractedInvoice = result.invoice || {};
-        const extractedItems = Array.isArray(result.items) ? result.items : [];
-        const warnings = Array.isArray(result.warnings) ? [...result.warnings] : [];
+        let result;
+        try{
+          result = await callPurchaseBillScanApi(prepared, controller.signal);
+        }catch(scanErr){
+          const hasRawPdf = prepared.some(item => item.isPdf && item.sourceFile);
+          if(hasRawPdf && scanErr?.name !== "AbortError"){
+            updateTimerText("Converting PDF pages to high-res images and retrying...");
+            const converted = [];
+            for(const item of prepared){
+              if(item.isPdf && item.sourceFile){
+                converted.push(...await renderPdfFileToJpegPages(item.sourceFile, Math.max(1, 6 - converted.length)));
+              }else{
+                converted.push(item);
+              }
+            }
+            if(converted.length){
+              prepared = converted.slice(0, 6);
+              clearBillScanPreview();
+              billScanAttachments = prepared;
+              renderBillThumbnails();
+              result = await callPurchaseBillScanApi(prepared, controller.signal);
+            }else{
+              throw scanErr;
+            }
+          }else{
+            throw scanErr;
+          }
+        }
+
+        let extractedInvoice = result.invoice || {};
+        let extractedItems = Array.isArray(result.items) ? result.items : [];
+        let warnings = Array.isArray(result.warnings) ? [...result.warnings] : [];
+
+        if(!extractedItems.length && prepared.some(item => item.isPdf && item.sourceFile)){
+          try{
+            updateTimerText("PDF had no directly readable text; rendering pages as images and retrying...");
+            const converted = [];
+            for(const item of prepared){
+              if(item.isPdf && item.sourceFile){
+                converted.push(...await renderPdfFileToJpegPages(item.sourceFile, Math.max(1, 6 - converted.length)));
+              }else{
+                converted.push(item);
+              }
+            }
+            if(converted.length){
+              prepared = converted.slice(0, 6);
+              clearBillScanPreview();
+              billScanAttachments = prepared;
+              renderBillThumbnails();
+              const retryResult = await callPurchaseBillScanApi(prepared, controller.signal);
+              if((retryResult.items || []).length || retryResult.invoice?.invoice_number || retryResult.invoice?.gst_number){
+                result = retryResult;
+                extractedInvoice = result.invoice || {};
+                extractedItems = Array.isArray(result.items) ? result.items : [];
+                warnings = Array.isArray(result.warnings) ? [...result.warnings] : [];
+              }
+            }
+          }catch(pdfFallbackErr){
+            console.warn("PDF image fallback failed:", pdfFallbackErr);
+          }
+        }
 
         if(!extractedItems.length && !extractedInvoice.invoice_number && !extractedInvoice.gst_number){
-          throw new Error("Could not read invoice details or items from this image. Try a clearer, well-lit, straight photo.");
+          throw new Error("Could not read invoice details or items from this bill. Try a clearer photo or unencrypted PDF.");
         }
 
         const matchedSupplier = await matchSupplierFromBill(extractedInvoice);

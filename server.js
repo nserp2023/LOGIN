@@ -747,94 +747,172 @@ CRITICAL RULES:
    - If multiple images/pages are attached, combine all items from all pages into one single list without duplicating header rows, subtotal rows, brought-forward/carried-forward rows, or tax-summary rows.
 5. NEVER invent items or numbers that are not on the bill. Return clean JSON matching the schema.`;
 
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_IMAGE_MODEL)}:generateContent`;
-        const geminiRes = await axios.post(
-            endpoint,
-            {
-                contents: [{
-                    parts: [
-                        { text: prompt },
-                        ...preparedFiles.map(file => ({
-                            inlineData: {
-                                mimeType: file.mimeType,
-                                data: file.data
-                            }
-                        }))
-                    ]
-                }],
-                generationConfig: {
-                    temperature: 0.05,
-                    maxOutputTokens: 16384,
-                    responseMimeType: "application/json",
-                    responseSchema: {
-                        type: "OBJECT",
-                        properties: {
-                            invoice: {
-                                type: "OBJECT",
-                                properties: {
-                                    gst_number: { type: "STRING" },
-                                    supplier_name: { type: "STRING" },
-                                    supplier_address: { type: "STRING" },
-                                    invoice_number: { type: "STRING" },
-                                    invoice_date: { type: "STRING" },
-                                    invoice_amount: { type: "NUMBER" },
-                                    special_discount: { type: "NUMBER" },
-                                    round_off: { type: "NUMBER" },
-                                    other_charges: { type: "NUMBER" },
-                                    taxable_total: { type: "NUMBER" },
-                                    tax_total: { type: "NUMBER" },
-                                    rate_includes_gst: { type: "BOOLEAN" }
-                                },
-                                required: ["gst_number", "supplier_name", "supplier_address", "invoice_number", "invoice_date", "invoice_amount", "special_discount", "round_off"]
-                            },
-                            items: {
-                                type: "ARRAY",
-                                items: {
-                                    type: "OBJECT",
-                                    properties: {
-                                        hsn_code: { type: "STRING" },
-                                        item_code: { type: "STRING" },
-                                        barcode: { type: "STRING" },
-                                        item_name: { type: "STRING" },
-                                        quantity: { type: "NUMBER" },
-                                        unit: { type: "STRING" },
-                                        price: { type: "NUMBER" },
-                                        discount_percent: { type: "NUMBER" },
-                                        discount_amount: { type: "NUMBER" },
-                                        taxable_amount: { type: "NUMBER" },
-                                        gst_percent: { type: "NUMBER" },
-                                        cgst_percent: { type: "NUMBER" },
-                                        sgst_percent: { type: "NUMBER" },
-                                        igst_percent: { type: "NUMBER" },
-                                        line_total: { type: "NUMBER" },
-                                        mrp: { type: "NUMBER" },
-                                        rate_includes_gst: { type: "BOOLEAN" },
-                                        confidence: { type: "NUMBER" },
-                                        note: { type: "STRING" }
-                                    },
-                                    required: ["item_name", "quantity", "price", "discount_percent", "gst_percent", "confidence"]
-                                }
-                            },
-                            warnings: {
-                                type: "ARRAY",
-                                items: { type: "STRING" }
-                            }
-                        },
-                        required: ["invoice", "items", "warnings"]
+function recoverTruncatedBillJson(rawText) {
+    const text = String(rawText || "").trim();
+    if (!text) return {};
+    const parsed = parseModelJson(text, null);
+    if (parsed && typeof parsed === "object") return parsed;
+
+    const result = { invoice: {}, items: [], warnings: ["Bill output was very long and partially truncated; please verify the last few rows."] };
+    const invMatch = text.match(/"invoice"\s*:\s*(\{[\s\S]*?\})\s*,\s*"items"/);
+    if (invMatch) {
+        try { result.invoice = JSON.parse(invMatch[1]); } catch (_) {}
+    }
+    const itemsIdx = text.indexOf('"items"');
+    if (itemsIdx >= 0) {
+        const arrStart = text.indexOf("[", itemsIdx);
+        if (arrStart >= 0) {
+            const slice = text.slice(arrStart + 1);
+            let depth = 0, inStr = false, esc = false, objStart = -1;
+            for (let i = 0; i < slice.length; i++) {
+                const ch = slice[i];
+                if (inStr) {
+                    if (esc) { esc = false; }
+                    else if (ch === "\\") { esc = true; }
+                    else if (ch === '"') { inStr = false; }
+                    continue;
+                }
+                if (ch === '"') { inStr = true; continue; }
+                if (ch === "{") {
+                    if (depth === 0) objStart = i;
+                    depth++;
+                } else if (ch === "}") {
+                    depth--;
+                    if (depth === 0 && objStart >= 0) {
+                        try {
+                            result.items.push(JSON.parse(slice.slice(objStart, i + 1)));
+                        } catch (_) {}
+                        objStart = -1;
                     }
                 }
-            },
-            {
-                headers: {
-                    "Content-Type": "application/json",
-                    "x-goog-api-key": GEMINI_API_KEY
-                },
-                timeout: 120000,
-                maxBodyLength: Infinity
             }
-        );
+        }
+    }
+    return result;
+}
 
-        const parsed = parseModelJson(getGeminiText(geminiRes), {});
+        const billScanModels = [...new Set([
+            GEMINI_IMAGE_MODEL,
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-2.0-flash"
+        ].filter(Boolean))];
+
+        const requestBody = {
+            contents: [{
+                parts: [
+                    { text: prompt },
+                    ...preparedFiles.map(file => ({
+                        inlineData: {
+                            mimeType: file.mimeType,
+                            data: file.data
+                        }
+                    }))
+                ]
+            }],
+            generationConfig: {
+                temperature: 0.05,
+                maxOutputTokens: 32768,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: "OBJECT",
+                    properties: {
+                        invoice: {
+                            type: "OBJECT",
+                            properties: {
+                                gst_number: { type: "STRING" },
+                                supplier_name: { type: "STRING" },
+                                supplier_address: { type: "STRING" },
+                                invoice_number: { type: "STRING" },
+                                invoice_date: { type: "STRING" },
+                                invoice_amount: { type: "NUMBER" },
+                                special_discount: { type: "NUMBER" },
+                                round_off: { type: "NUMBER" },
+                                other_charges: { type: "NUMBER" },
+                                taxable_total: { type: "NUMBER" },
+                                tax_total: { type: "NUMBER" },
+                                rate_includes_gst: { type: "BOOLEAN" }
+                            },
+                            required: ["gst_number", "supplier_name", "supplier_address", "invoice_number", "invoice_date", "invoice_amount", "special_discount", "round_off"]
+                        },
+                        items: {
+                            type: "ARRAY",
+                            items: {
+                                type: "OBJECT",
+                                properties: {
+                                    hsn_code: { type: "STRING" },
+                                    item_code: { type: "STRING" },
+                                    barcode: { type: "STRING" },
+                                    item_name: { type: "STRING" },
+                                    quantity: { type: "NUMBER" },
+                                    unit: { type: "STRING" },
+                                    price: { type: "NUMBER" },
+                                    discount_percent: { type: "NUMBER" },
+                                    discount_amount: { type: "NUMBER" },
+                                    taxable_amount: { type: "NUMBER" },
+                                    gst_percent: { type: "NUMBER" },
+                                    cgst_percent: { type: "NUMBER" },
+                                    sgst_percent: { type: "NUMBER" },
+                                    igst_percent: { type: "NUMBER" },
+                                    line_total: { type: "NUMBER" },
+                                    mrp: { type: "NUMBER" },
+                                    rate_includes_gst: { type: "BOOLEAN" },
+                                    confidence: { type: "NUMBER" },
+                                    note: { type: "STRING" }
+                                },
+                                required: ["item_name", "quantity", "price", "discount_percent", "gst_percent", "confidence"]
+                            }
+                        },
+                        warnings: {
+                            type: "ARRAY",
+                            items: { type: "STRING" }
+                        }
+                    },
+                    required: ["invoice", "items", "warnings"]
+                }
+            }
+        };
+
+        let geminiRes;
+        let modelUsed = billScanModels[0];
+        let lastModelError;
+        for (let i = 0; i < billScanModels.length; i++) {
+            const model = billScanModels[i];
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+            try {
+                geminiRes = await axios.post(
+                    endpoint,
+                    requestBody,
+                    {
+                        headers: {
+                            "Content-Type": "application/json",
+                            "x-goog-api-key": GEMINI_API_KEY
+                        },
+                        timeout: 120000,
+                        maxBodyLength: Infinity,
+                        __catalogModelFallbackAttempted: true
+                    }
+                );
+                modelUsed = model;
+                break;
+            } catch (err) {
+                lastModelError = err;
+                const status = err.response?.status;
+                if ((status === 404 || status === 429 || status === 503) && i < billScanModels.length - 1) {
+                    console.warn(`Purchase bill scan failed on ${model} (${status}); retrying with ${billScanModels[i + 1]}.`);
+                    continue;
+                }
+                throw err;
+            }
+        }
+        if (!geminiRes) throw lastModelError || new Error("Purchase bill scan failed");
+
+        const rawGeminiText = getGeminiText(geminiRes);
+        const finishReason = geminiRes.data?.candidates?.[0]?.finishReason || "";
+        const parsed = recoverTruncatedBillJson(rawGeminiText);
+        if (finishReason === "MAX_TOKENS" && Array.isArray(parsed.warnings) && !parsed.warnings.some(w => /truncat/i.test(w))) {
+            parsed.warnings.push("Bill was very long and hit AI output limit; please verify the last few rows.");
+        }
         const rawInv = parsed.invoice || {};
         const warnings = Array.isArray(parsed.warnings)
             ? parsed.warnings.map(w => String(w || "").trim()).filter(Boolean).slice(0, 12)
@@ -937,7 +1015,7 @@ CRITICAL RULES:
             items,
             warnings,
             pagesScanned: preparedFiles.length,
-            model: GEMINI_IMAGE_MODEL
+            model: modelUsed
         });
     } catch (err) {
         const status = err.response?.status;

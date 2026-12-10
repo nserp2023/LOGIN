@@ -2137,13 +2137,6 @@ if (baseLanding > 0) {
 
         if(barcode.dataset.userOverride !== "1") barcode.value = q.toUpperCase();
 
-        const exactItem = stockData.find(i => normalizeSearchText(i.item_code || "") === normalizeSearchText(q));
-        if(exactItem){
-          fillRowFromStock(wrap, exactItem);
-          hideDropdown();
-          return;
-        }
-
         const matches = searchStock(q, "item_code", department.value);
         if(!matches.length) return hideDropdown();
         showDropdown(e.target, matches, (pick) => fillRowFromStock(wrap, pick));
@@ -2155,12 +2148,6 @@ if (baseLanding > 0) {
         const matches = searchStock(q, "item_name", department.value);
         if(!matches.length) return hideDropdown();
         showDropdown(e.target, matches, (pick) => fillRowFromStock(wrap, pick));
-      });
-
-      code.addEventListener("change", () => {
-        const codeVal = normalizeSearchText(code.value);
-        const item = stockData.find(i => normalizeSearchText(i.item_code || "") === codeVal);
-        if(item) fillRowFromStock(wrap, item);
       });
 
       let hsnLookupTimer = null;

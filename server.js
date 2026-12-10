@@ -674,79 +674,6 @@ function toSafeNumber(value, fallback = 0) {
     return Number.isFinite(n) ? n : fallback;
 }
 
-app.post("/api/purchase-bill-scan", async (req, res) => {
-    try {
-        if (!GEMINI_API_KEY) {
-            return res.status(500).json({ error: "GEMINI_API_KEY is missing in .env" });
-        }
-
-        const body = req.body || {};
-        let rawFiles = Array.isArray(body.files) ? body.files : [];
-        if (!rawFiles.length && body.imageBase64) {
-            rawFiles = [{ data: body.imageBase64, mimeType: body.mimeType || "image/jpeg", name: body.fileName || "bill.jpg" }];
-        }
-
-        const allowedMimeTypes = new Set([
-            "image/jpeg",
-            "image/jpg",
-            "image/png",
-            "image/webp",
-            "image/heic",
-            "image/heif",
-            "application/pdf"
-        ]);
-
-        const preparedFiles = rawFiles
-            .slice(0, 6)
-            .map(file => {
-                const rawData = String(file?.data || file?.base64 || "").replace(/^data:[^;]+;base64,/, "").trim();
-                const mimeType = String(file?.mimeType || "image/jpeg").toLowerCase().trim();
-                return {
-                    data: rawData,
-                    mimeType: mimeType === "image/jpg" ? "image/jpeg" : mimeType
-                };
-            })
-            .filter(file => file.data && allowedMimeTypes.has(file.mimeType));
-
-        if (!preparedFiles.length) {
-            return res.status(400).json({ error: "Upload at least one clear purchase bill image (JPG, PNG, WebP) or PDF." });
-        }
-
-        const prompt = `You are an expert Indian GST purchase-invoice data extraction system for an electrical, lighting, and plumbing shop (VAJRA LIGHTS).
-Carefully read EVERY page of the attached supplier purchase invoice / tax invoice / bill photo(s) or PDF and extract ALL header details and EVERY line item accurately.
-
-CRITICAL RULES:
-1. SUPPLIER vs BUYER:
-   - Extract the SELLER / SUPPLIER's GSTIN (15-character Indian GSTIN), supplier business name, and supplier address (usually at the top letterhead).
-   - NEVER extract the buyer/customer/bill-to/consignee ("VAJRA LIGHTS" or the receiving shop) as the supplier.
-2. INVOICE HEADER:
-   - invoice_number: exact invoice/bill number as printed.
-   - invoice_date: convert to YYYY-MM-DD format. Remember Indian invoices use DD/MM/YYYY or DD-MM-YYYY (e.g., 09/12/2026 -> 2026-12-09).
-   - invoice_amount: the final Grand Total / Net Invoice Value printed on the bill.
-   - special_discount: any overall bill-level / invoice-level cash/special/additional discount (positive number, 0 if none). Do NOT double-count line-item discounts here.
-   - round_off: signed round-off amount printed on the bill (e.g., -0.45 or 0.30, 0 if none).
-   - other_charges: total of any extra bill-level charges like freight/packing/delivery if printed (0 if none), and note them in warnings.
-3. LINE ITEMS (extract EVERY single product row across all pages, in reading order):
-   - hsn_code: HSN/SAC code printed for that row (digits only when clear, e.g. "8536", "9405", or "" if absent).
-   - item_code: supplier SKU / product code / catalog code / model code if printed separately (or "" if absent).
-   - barcode: barcode / EAN if printed (or "" if absent).
-   - item_name: complete, clean product description / name (include brand, model, wattage, size, colour if printed; do not include serial numbers like "1.", "2.").
-   - quantity: numeric billed quantity (do not confuse free/scheme qty unless billed; if pcs/nos/mtr/box, put numeric qty).
-   - unit: unit of measure such as NOS, PCS, MTR, BOX, SET, KG, or "".
-   - price: unit rate BEFORE line discount and BEFORE GST (taxable unit rate). If the invoice only prints a GST-inclusive unit rate, convert it to the pre-tax rate (rate / (1 + gst_percent/100)) OR provide the printed rate and set rate_includes_gst = true.
-   - discount_percent: percentage discount for this line (0 if none). If the bill prints a discount amount instead of %, also populate discount_amount.
-   - discount_amount: line discount amount if printed (0 if none).
-   - taxable_amount: line taxable value after line discount and before GST (0 if not printed).
-   - gst_percent: TOTAL GST percentage for this item (for example, if CGST 9% + SGST 9%, gst_percent MUST be 18; if CGST 6% + SGST 6%, gst_percent MUST be 12; if IGST 18%, gst_percent is 18). If GST% is not shown on each row, look at the HSN/Tax summary table at the bottom of the bill.
-   - cgst_percent, sgst_percent, igst_percent: individual tax rates if visible (0 otherwise).
-   - line_total: final line total (after discount and tax if printed, or taxable total).
-   - mrp: printed MRP if present (0 otherwise).
-   - confidence: number from 0 to 1 indicating how clearly readable this line is.
-   - note: brief note only if something on this line is blurry, handwritten, or uncertain; otherwise "".
-4. MULTI-PAGE BILLS:
-   - If multiple images/pages are attached, combine all items from all pages into one single list without duplicating header rows, subtotal rows, brought-forward/carried-forward rows, or tax-summary rows.
-5. NEVER invent items or numbers that are not on the bill. Return clean JSON matching the schema.`;
-
 function recoverTruncatedBillJson(rawText) {
     const text = String(rawText || "").trim();
     if (!text) return {};
@@ -790,6 +717,347 @@ function recoverTruncatedBillJson(rawText) {
     }
     return result;
 }
+
+function snapIndianGstSlab(pct) {
+    const slabs = [0, 3, 5, 12, 18, 28];
+    for (const slab of slabs) {
+        if (Math.abs(pct - slab) <= 0.45) return slab;
+    }
+    return Number(pct.toFixed(2));
+}
+
+function isNear(a, b, relTol = 0.02, absTol = 0.05) {
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+    const diff = Math.abs(a - b);
+    return diff <= absTol || diff / Math.max(Math.abs(a), Math.abs(b), 1) <= relTol;
+}
+
+function reconcilePurchaseBillPricing(invoice, rawItems, warnings) {
+    const expectedBillGrand = invoice.invoice_amount > 0
+        ? Math.max(0, invoice.invoice_amount + invoice.special_discount - invoice.round_off - invoice.other_charges)
+        : 0;
+
+    // Pass 1: clean raw row fields and resolve per-row GST%.
+    const rows = (Array.isArray(rawItems) ? rawItems : []).slice(0, 250).map(row => {
+        const qty = Math.max(0, toSafeNumber(row.quantity, 0)) || 1;
+        const rawPrice = Math.max(0, toSafeNumber(row.price, 0));
+        const discPct = Math.max(0, Math.min(100, toSafeNumber(row.discount_percent, 0)));
+        const discAmt = Math.max(0, toSafeNumber(row.discount_amount, 0));
+        const taxableAmt = Math.max(0, toSafeNumber(row.taxable_amount, 0));
+        const gstAmt = Math.max(0, toSafeNumber(row.gst_amount, 0));
+        const lineTotal = Math.max(0, toSafeNumber(row.line_total, 0));
+        const cgst = Math.max(0, toSafeNumber(row.cgst_percent, 0));
+        const sgst = Math.max(0, toSafeNumber(row.sgst_percent, 0));
+        const igst = Math.max(0, toSafeNumber(row.igst_percent, 0));
+        let gstPct = Math.max(0, toSafeNumber(row.gst_percent, 0));
+
+        if (gstPct === 0) {
+            if (cgst + sgst > 0) gstPct = cgst + sgst;
+            else if (igst > 0) gstPct = igst;
+            else if (taxableAmt > 0 && gstAmt > 0) gstPct = snapIndianGstSlab((gstAmt / taxableAmt) * 100);
+            else if (taxableAmt > 0 && lineTotal > taxableAmt * 1.01) {
+                const inferred = ((lineTotal - taxableAmt) / taxableAmt) * 100;
+                if (inferred <= 30) gstPct = snapIndianGstSlab(inferred);
+            }
+        } else if (cgst > 0 && sgst > 0 && Math.abs(gstPct - cgst) < 0.01 && Math.abs(cgst - sgst) < 0.01) {
+            gstPct = cgst + sgst;
+        }
+
+        return {
+            row,
+            qty,
+            rawPrice,
+            discPct,
+            discAmt,
+            taxableAmt,
+            gstAmt,
+            lineTotal,
+            gstPct,
+            rateIncludesGst: row.rate_includes_gst === true || invoice.rate_includes_gst === true,
+            rateIsAfterDiscount: row.rate_is_after_discount === true,
+            lineTotalIncludesGst: row.line_total_includes_gst
+        };
+    }).filter(r => r.row.item_name || r.row.item_code || r.row.hsn_code);
+
+    // Detect invoice-wide whether printed line_total is pre-GST or GST-inclusive.
+    let lineTotalsArePreGst = false;
+    let lineTotalsAreInclusive = false;
+    const rowsWithLineTotal = rows.filter(r => r.lineTotal > 0);
+    if (rowsWithLineTotal.length > 0) {
+        const sumLT = rowsWithLineTotal.reduce((s, r) => s + r.lineTotal, 0);
+        const sumLTPlusGst = rowsWithLineTotal.reduce((s, r) => s + r.lineTotal * (1 + r.gstPct / 100), 0);
+        const rowsWithBoth = rows.filter(r => r.taxableAmt > 0 && r.lineTotal > 0 && r.gstPct > 0);
+
+        if (rowsWithBoth.length > 0) {
+            const inclusiveVotes = rowsWithBoth.filter(r => isNear(r.lineTotal, r.taxableAmt * (1 + r.gstPct / 100), 0.025, 0.2)).length;
+            const preGstVotes = rowsWithBoth.filter(r => isNear(r.lineTotal, r.taxableAmt, 0.015, 0.1)).length;
+            if (inclusiveVotes > preGstVotes) lineTotalsAreInclusive = true;
+            else if (preGstVotes > inclusiveVotes) lineTotalsArePreGst = true;
+        }
+
+        if (!lineTotalsAreInclusive && !lineTotalsArePreGst && expectedBillGrand > 0 && sumLT > 0) {
+            const errIncl = Math.abs(sumLT - expectedBillGrand) / expectedBillGrand;
+            const errPre = Math.abs(sumLTPlusGst - expectedBillGrand) / expectedBillGrand;
+            if (errPre < 0.025 && errPre < errIncl * 0.5) {
+                lineTotalsArePreGst = true;
+            } else if (errIncl < 0.025) {
+                lineTotalsAreInclusive = true;
+            }
+        }
+    }
+
+    // Guard against Gemini copying GST-inclusive Total Amount into taxable_amount on every row.
+    let taxableColumnIsActuallyInclusive = false;
+    const rowsWithTaxable = rows.filter(r => r.taxableAmt > 0);
+    if (rowsWithTaxable.length > 0) {
+        const sumTaxableCol = rowsWithTaxable.reduce((s, r) => s + r.taxableAmt, 0);
+        const sumTaxablePlusGst = rowsWithTaxable.reduce((s, r) => s + r.taxableAmt * (1 + r.gstPct / 100), 0);
+        if (
+            invoice.taxable_total > 0
+            && invoice.invoice_amount > invoice.taxable_total * 1.01
+            && isNear(sumTaxableCol, expectedBillGrand || invoice.invoice_amount, 0.025, 1)
+            && !isNear(sumTaxableCol, invoice.taxable_total, 0.03, 1)
+        ) {
+            taxableColumnIsActuallyInclusive = true;
+        } else if (
+            expectedBillGrand > 0
+            && sumTaxablePlusGst > sumTaxableCol * 1.01
+            && isNear(sumTaxableCol, expectedBillGrand, 0.02, 1)
+            && !isNear(sumTaxablePlusGst, expectedBillGrand, 0.04, 1)
+        ) {
+            taxableColumnIsActuallyInclusive = true;
+        }
+    }
+
+    // Pass 2: compute exact pre-GST, pre-discount unit rate for every row.
+    let adjustedInclusiveCount = 0;
+    let adjustedLineTotalAsPriceCount = 0;
+
+    const normalized = rows.map(r => {
+        const { row, qty, rawPrice, discAmt, gstAmt, lineTotal, gstPct } = r;
+        let discPct = r.discPct;
+        const gstFactor = gstPct > 0 ? 1 + gstPct / 100 : 1;
+
+        let trueTaxable = 0;
+        if (r.taxableAmt > 0) {
+            trueTaxable = taxableColumnIsActuallyInclusive && gstPct > 0
+                ? r.taxableAmt / gstFactor
+                : r.taxableAmt;
+        } else if (lineTotal > 0) {
+            const rowLinePreGst = r.lineTotalIncludesGst === false
+                ? true
+                : (r.lineTotalIncludesGst === true ? false : lineTotalsArePreGst);
+            trueTaxable = (!rowLinePreGst && gstPct > 0) ? lineTotal / gstFactor : lineTotal;
+        } else if (gstAmt > 0 && gstPct > 0) {
+            trueTaxable = gstAmt / (gstPct / 100);
+        }
+
+        let price = rawPrice;
+        const discFactor = (discPct > 0 && discPct < 100) ? (1 - discPct / 100) : 1;
+
+        if (trueTaxable > 0 && qty > 0) {
+            const unitNetExcl = trueTaxable / qty;
+            const unitGrossExcl = unitNetExcl / discFactor;
+
+            if (price <= 0) {
+                price = unitGrossExcl;
+            } else if (isNear(price, unitGrossExcl, 0.015, 0.05) && !r.rateIncludesGst && !r.rateIsAfterDiscount) {
+                // Already exact pre-GST, pre-discount unit rate.
+            } else if (gstPct > 0 && isNear(price / gstFactor, unitGrossExcl, 0.02, 0.05)) {
+                // Rate column included GST; strip GST to avoid double taxation.
+                price = price / gstFactor;
+                adjustedInclusiveCount++;
+            } else if (discPct > 0 && isNear(price, unitNetExcl, 0.015, 0.05)) {
+                // Rate was net-after-discount; convert back to pre-discount so software doesn't double-discount.
+                price = unitGrossExcl;
+            } else if (discPct > 0 && gstPct > 0 && isNear(price / gstFactor, unitNetExcl, 0.02, 0.05)) {
+                // Rate was inclusive & post-discount.
+                price = unitGrossExcl;
+                adjustedInclusiveCount++;
+            } else if (qty > 1 && (isNear(price, trueTaxable, 0.025, 0.1) || (lineTotal > 0 && isNear(price, lineTotal, 0.025, 0.1)))) {
+                // Line Total / Total Amount was mistakenly placed into unit price!
+                price = unitGrossExcl;
+                adjustedLineTotalAsPriceCount++;
+            } else if (discPct === 0 && discAmt > 0 && isNear(qty * price - discAmt, trueTaxable, 0.025, 0.15)) {
+                discPct = (discAmt / (qty * price)) * 100;
+            } else if (discPct === 0 && discAmt > 0 && gstPct > 0 && isNear((qty * price - discAmt) / gstFactor, trueTaxable, 0.025, 0.15)) {
+                price = price / gstFactor;
+                discPct = ((discAmt / gstFactor) / (qty * price)) * 100;
+                adjustedInclusiveCount++;
+            } else if (
+                discPct === 0
+                && !r.rateIncludesGst
+                && qty * price > trueTaxable + 0.05
+                && (qty * price - trueTaxable) / (qty * price) <= 0.75
+                && !(gstPct > 0 && isNear((qty * price) / gstFactor, trueTaxable, 0.025, 0.15))
+            ) {
+                // Genuine unlabelled line discount (gross > taxable).
+                discPct = ((qty * price - trueTaxable) / (qty * price)) * 100;
+            } else {
+                // Fallback: reconcile unit rate directly from verified pre-GST taxable value.
+                const prevPrice = price;
+                price = unitGrossExcl;
+                if (gstPct > 0 && isNear(prevPrice / gstFactor, unitGrossExcl, 0.05, 0.5)) {
+                    adjustedInclusiveCount++;
+                } else if (qty > 1 && prevPrice > unitGrossExcl * 1.5) {
+                    adjustedLineTotalAsPriceCount++;
+                }
+            }
+        } else if (price > 0) {
+            if (r.rateIncludesGst && gstPct > 0) {
+                price = price / gstFactor;
+                adjustedInclusiveCount++;
+            }
+            if (discPct === 0 && discAmt > 0 && qty * price > 0 && discAmt <= qty * price) {
+                discPct = (discAmt / (qty * price)) * 100;
+            }
+        }
+
+        return {
+            hsn_code: String(row.hsn_code || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16),
+            item_code: String(row.item_code || "").trim().toUpperCase().slice(0, 80),
+            barcode: String(row.barcode || "").trim().toUpperCase().slice(0, 80),
+            item_name: String(row.item_name || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 240),
+            quantity: Number(qty.toFixed(3)),
+            unit: String(row.unit || "").trim().toUpperCase().slice(0, 20),
+            price: Number(Math.max(0, price).toFixed(4)),
+            discount_percent: Number(Math.max(0, Math.min(100, discPct)).toFixed(2)),
+            gst_percent: Number(gstPct.toFixed(2)),
+            taxable_amount: Number((trueTaxable || (qty * price * (1 - discPct / 100))).toFixed(2)),
+            line_total: Number(lineTotal.toFixed(2)),
+            mrp: Number(toSafeNumber(row.mrp, 0).toFixed(2)),
+            confidence: Math.max(0, Math.min(1, toSafeNumber(row.confidence, 0.8))),
+            note: String(row.note || "").trim().slice(0, 200)
+        };
+    });
+
+    // Pass 3: Invoice-level anti-double-tax safeguard!
+    // If sum(qty * price * (1 - disc%)) already equals the bill's final Grand Total (with GST),
+    // then prices STILL have GST baked in and must be divided by (1 + gst%/100).
+    if (normalized.length > 0 && expectedBillGrand > 0) {
+        const calcTaxableSum = normalized.reduce((s, it) => s + it.quantity * it.price * (1 - it.discount_percent / 100), 0);
+        const calcGrandSum = normalized.reduce((s, it) => s + it.quantity * it.price * (1 - it.discount_percent / 100) * (1 + it.gst_percent / 100), 0);
+
+        if (calcGrandSum > calcTaxableSum * 1.01) {
+            const errIfPreGst = Math.abs(calcGrandSum - expectedBillGrand) / expectedBillGrand;
+            const errIfStillInclusive = Math.abs(calcTaxableSum - expectedBillGrand) / expectedBillGrand;
+            const matchesInvoiceTotalNotTaxable = invoice.taxable_total > 0
+                && isNear(calcTaxableSum, expectedBillGrand, 0.025, 1)
+                && !isNear(calcTaxableSum, invoice.taxable_total, 0.04, 1);
+
+            if ((errIfStillInclusive < 0.025 && errIfPreGst > 0.04) || matchesInvoiceTotalNotTaxable) {
+                normalized.forEach(it => {
+                    if (it.gst_percent > 0 && it.price > 0) {
+                        const gstFactor = 1 + it.gst_percent / 100;
+                        it.price = Number((it.price / gstFactor).toFixed(4));
+                        it.taxable_amount = Number((it.quantity * it.price * (1 - it.discount_percent / 100)).toFixed(2));
+                    }
+                });
+                adjustedInclusiveCount = normalized.filter(it => it.gst_percent > 0).length;
+            }
+        }
+    }
+
+    if (adjustedInclusiveCount > 0) {
+        warnings.push(`Auto-converted ${adjustedInclusiveCount} GST-inclusive rate/amount row${adjustedInclusiveCount === 1 ? "" : "s"} to pre-GST unit rate to prevent double GST.`);
+    }
+    if (adjustedLineTotalAsPriceCount > 0) {
+        warnings.push(`Auto-derived unit rate from line total on ${adjustedLineTotalAsPriceCount} row${adjustedLineTotalAsPriceCount === 1 ? "" : "s"}.`);
+    }
+
+    return normalized;
+}
+
+app.post("/api/purchase-bill-scan", async (req, res) => {
+    try {
+        if (!GEMINI_API_KEY) {
+            return res.status(500).json({ error: "GEMINI_API_KEY is missing in .env" });
+        }
+
+        const body = req.body || {};
+        let rawFiles = Array.isArray(body.files) ? body.files : [];
+        if (!rawFiles.length && body.imageBase64) {
+            rawFiles = [{ data: body.imageBase64, mimeType: body.mimeType || "image/jpeg", name: body.fileName || "bill.jpg" }];
+        }
+
+        const allowedMimeTypes = new Set([
+            "image/jpeg",
+            "image/jpg",
+            "image/png",
+            "image/webp",
+            "image/heic",
+            "image/heif",
+            "application/pdf"
+        ]);
+
+        const preparedFiles = rawFiles
+            .slice(0, 6)
+            .map(file => {
+                const rawData = String(file?.data || file?.base64 || "").replace(/^data:[^;]+;base64,/, "").trim();
+                const mimeType = String(file?.mimeType || "image/jpeg").toLowerCase().trim();
+                return {
+                    data: rawData,
+                    mimeType: mimeType === "image/jpg" ? "image/jpeg" : mimeType
+                };
+            })
+            .filter(file => file.data && allowedMimeTypes.has(file.mimeType));
+
+        if (!preparedFiles.length) {
+            return res.status(400).json({ error: "Upload at least one clear purchase bill image (JPG, PNG, WebP) or PDF." });
+        }
+
+        const prompt = `You are an expert Indian GST purchase-invoice data extraction system for an electrical, lighting, and plumbing shop (VAJRA LIGHTS).
+Carefully inspect the ENTIRE layout and columns of the attached supplier invoice / tax invoice / bill photo(s) or PDF BEFORE extracting numbers. Different suppliers use very different invoice templates!
+
+CRITICAL PRICING & GST RULES (NEVER CAUSE DOUBLE TAX!):
+Our software calculates EVERY row as:
+  Taxable Total = quantity * price * (1 - discount_percent / 100)
+  Total + GST   = Taxable Total * (1 + gst_percent / 100)
+Therefore, "price" MUST ALWAYS be the PER-UNIT rate BEFORE line discount and BEFORE GST (pre-tax unit rate)!
+- NEVER copy the "Total", "Total Amount", "Net Amount", or "Amount" column (the line total for all qty, or the post-GST total) into "price"!
+- If the bill has BOTH an "Incl. of Tax" / "MRP" column AND a pre-tax "Rate" column (e.g., Tally invoices), ALWAYS put the pre-tax "Rate" in "price" and set rate_includes_gst = false.
+- If the bill ONLY prints a GST-inclusive unit rate (or only a GST-inclusive Total Amount), divide out GST OR put the printed unit rate and set rate_includes_gst = true so our server strips GST cleanly.
+- If the bill prints a "Net Rate" (already after discount), set rate_is_after_discount = true (or put the pre-discount rate in "price").
+- ALWAYS verify your math on every row: quantity * price * (1 - discount_percent/100) should equal taxable_amount, and taxable_amount * (1 + gst_percent/100) should equal the GST-inclusive line total!
+
+OTHER CRITICAL RULES:
+1. SUPPLIER vs BUYER:
+   - Extract the SELLER / SUPPLIER's GSTIN (15-character Indian GSTIN), supplier business name, and supplier address (usually at the top letterhead).
+   - NEVER extract the buyer/customer/bill-to/consignee ("VAJRA LIGHTS" or the receiving shop) as the supplier.
+2. INVOICE HEADER:
+   - invoice_number: exact invoice/bill number as printed.
+   - invoice_date: convert to YYYY-MM-DD format. Indian invoices use DD/MM/YYYY or DD-MM-YYYY (e.g., 09/12/2026 -> 2026-12-09).
+   - invoice_amount: the final Grand Total / Net Invoice Value printed on the bill.
+   - taxable_total: the bill's total taxable value BEFORE GST (from subtotal / HSN summary), 0 if absent.
+   - tax_total: the bill's total GST amount (CGST + SGST or IGST), 0 if absent.
+   - special_discount: any overall bill-level / invoice-level cash/special/additional discount (positive number, 0 if none). Do NOT double-count line-item discounts here.
+   - round_off: signed round-off amount printed on the bill (e.g., -0.45 or 0.30, 0 if none).
+   - other_charges: total of any extra bill-level charges like freight/packing/delivery if printed (0 if none), and note them in warnings.
+   - rate_includes_gst: true ONLY if the invoice's Rate column itself includes GST; false if Rate is pre-GST.
+3. LINE ITEMS (extract EVERY single product row across all pages, in reading order):
+   - hsn_code: HSN/SAC code printed for that row (digits only when clear, e.g. "8536", "9405", or "" if absent).
+   - item_code: supplier SKU / product code / catalog code / model code if printed separately (or "" if absent).
+   - barcode: barcode / EAN if printed (or "" if absent).
+   - item_name: complete, clean product description / name (include brand, model, wattage, size, colour if printed; do not include serial numbers like "1.", "2.").
+   - quantity: numeric billed quantity (do not confuse free/scheme qty unless billed).
+   - unit: unit of measure such as NOS, PCS, MTR, BOX, SET, KG, or "".
+   - price: PER-UNIT rate BEFORE discount and BEFORE GST. Never put the multi-qty line total or GST-inclusive Total Amount here!
+   - discount_percent: percentage discount for this line (0 if none). If the bill prints a discount amount instead of %, also populate discount_amount.
+   - discount_amount: line discount amount if printed (0 if none).
+   - taxable_amount: line taxable value AFTER line discount and BEFORE GST (0 if not printed). Never put the post-GST Total Amount here!
+   - gst_percent: TOTAL GST percentage for this item (if CGST 9% + SGST 9%, gst_percent MUST be 18; if IGST 18%, gst_percent is 18). If GST% is not shown per row, read it from the HSN/Tax summary table at the bottom.
+   - cgst_percent, sgst_percent, igst_percent: individual tax rates if visible (0 otherwise).
+   - gst_amount: total tax amount (CGST + SGST or IGST) in rupees for this row if printed (0 otherwise).
+   - line_total: the final printed amount on the right-most column of this row (after discount, and after GST if the bill shows row totals with GST).
+   - line_total_includes_gst: true if line_total includes GST, false if line_total is before GST (when GST is only added at the bottom of the bill).
+   - rate_includes_gst: true if the printed unit rate for this row includes GST; false otherwise.
+   - rate_is_after_discount: true if the printed unit rate already has the discount deducted; false otherwise.
+   - mrp: printed MRP if present (0 otherwise).
+   - confidence: number from 0 to 1 indicating how clearly readable this line is.
+   - note: brief note only if something on this line is blurry, handwritten, or uncertain; otherwise "".
+4. MULTI-PAGE BILLS:
+   - Combine all items from all pages into one list without duplicating header rows, subtotal rows, brought-forward/carried-forward rows, or tax-summary rows.
+5. NEVER invent items or numbers that are not on the bill. Return clean JSON matching the schema.`;
 
         const billScanModels = [...new Set([
             GEMINI_IMAGE_MODEL,
@@ -854,9 +1122,12 @@ function recoverTruncatedBillJson(rawText) {
                                     cgst_percent: { type: "NUMBER" },
                                     sgst_percent: { type: "NUMBER" },
                                     igst_percent: { type: "NUMBER" },
+                                    gst_amount: { type: "NUMBER" },
                                     line_total: { type: "NUMBER" },
+                                    line_total_includes_gst: { type: "BOOLEAN" },
                                     mrp: { type: "NUMBER" },
                                     rate_includes_gst: { type: "BOOLEAN" },
+                                    rate_is_after_discount: { type: "BOOLEAN" },
                                     confidence: { type: "NUMBER" },
                                     note: { type: "STRING" }
                                 },
@@ -938,77 +1209,7 @@ function recoverTruncatedBillJson(rawText) {
         }
 
         const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
-        const items = rawItems.slice(0, 250).map(row => {
-            const qty = Math.max(0, toSafeNumber(row.quantity, 0));
-            let price = Math.max(0, toSafeNumber(row.price, 0));
-            let discPct = Math.max(0, Math.min(100, toSafeNumber(row.discount_percent, 0)));
-            const discAmt = Math.max(0, toSafeNumber(row.discount_amount, 0));
-            const taxableAmt = Math.max(0, toSafeNumber(row.taxable_amount, 0));
-            const cgst = Math.max(0, toSafeNumber(row.cgst_percent, 0));
-            const sgst = Math.max(0, toSafeNumber(row.sgst_percent, 0));
-            const igst = Math.max(0, toSafeNumber(row.igst_percent, 0));
-            let gstPct = Math.max(0, toSafeNumber(row.gst_percent, 0));
-
-            if (gstPct === 0) {
-                if (cgst + sgst > 0) gstPct = cgst + sgst;
-                else if (igst > 0) gstPct = igst;
-            } else if (cgst > 0 && sgst > 0 && Math.abs(gstPct - cgst) < 0.01 && Math.abs(cgst - sgst) < 0.01) {
-                // Guard against Gemini returning half-rate (e.g. 9 instead of 18 when CGST=9 and SGST=9)
-                gstPct = cgst + sgst;
-            }
-
-            if (price === 0 && taxableAmt > 0 && qty > 0) {
-                price = taxableAmt / qty;
-            }
-
-            const isInclusive = row.rate_includes_gst === true || invoice.rate_includes_gst === true;
-            if (isInclusive && gstPct > 0 && price > 0) {
-                const expectedTaxableIfExclusive = qty * price * (1 - discPct / 100);
-                const expectedTaxableIfInclusive = expectedTaxableIfExclusive / (1 + gstPct / 100);
-                if (taxableAmt > 0) {
-                    if (Math.abs(expectedTaxableIfInclusive - taxableAmt) < Math.abs(expectedTaxableIfExclusive - taxableAmt)) {
-                        price = price / (1 + gstPct / 100);
-                    }
-                } else {
-                    price = price / (1 + gstPct / 100);
-                }
-            } else if (gstPct > 0 && price > 0 && qty > 0 && taxableAmt > 0 && discPct === 0) {
-                const gross = qty * price;
-                const excl = gross / (1 + gstPct / 100);
-                if (Math.abs(excl - taxableAmt) / taxableAmt < 0.015 && Math.abs(gross - taxableAmt) / taxableAmt > 0.03) {
-                    price = price / (1 + gstPct / 100);
-                }
-            }
-
-            if (discPct === 0 && discAmt > 0 && qty > 0 && price > 0) {
-                const gross = qty * price;
-                if (gross > 0 && discAmt <= gross) {
-                    discPct = (discAmt / gross) * 100;
-                }
-            } else if (discPct === 0 && taxableAmt > 0 && qty > 0 && price > 0) {
-                const gross = qty * price;
-                if (taxableAmt < gross - 0.05 && (gross - taxableAmt) / gross < 0.85) {
-                    discPct = ((gross - taxableAmt) / gross) * 100;
-                }
-            }
-
-            return {
-                hsn_code: String(row.hsn_code || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16),
-                item_code: String(row.item_code || "").trim().toUpperCase().slice(0, 80),
-                barcode: String(row.barcode || "").trim().toUpperCase().slice(0, 80),
-                item_name: String(row.item_name || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 240),
-                quantity: Number((qty || 1).toFixed(3)),
-                unit: String(row.unit || "").trim().toUpperCase().slice(0, 20),
-                price: Number(price.toFixed(4)),
-                discount_percent: Number(discPct.toFixed(2)),
-                gst_percent: Number(gstPct.toFixed(2)),
-                taxable_amount: Number(taxableAmt.toFixed(2)),
-                line_total: Number(toSafeNumber(row.line_total, 0).toFixed(2)),
-                mrp: Number(toSafeNumber(row.mrp, 0).toFixed(2)),
-                confidence: Math.max(0, Math.min(1, toSafeNumber(row.confidence, 0.8))),
-                note: String(row.note || "").trim().slice(0, 200)
-            };
-        }).filter(item => item.item_name || item.item_code || item.hsn_code);
+        const items = reconcilePurchaseBillPricing(invoice, rawItems, warnings);
 
         res.json({
             invoice,

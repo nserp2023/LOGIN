@@ -608,6 +608,73 @@
     .sticky-note{
       color:var(--text-soft);
       font-size:12px;
+      flex:1 1 360px;
+      min-width:0;
+    }
+
+    .sticky-old-prices{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex-wrap:wrap;
+      min-height:28px;
+    }
+
+    .sticky-hint{
+      color:var(--text-soft);
+      font-size:12px;
+    }
+
+    .old-price-chip{
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      padding:4px 10px;
+      border-radius:999px;
+      border:1px solid var(--border);
+      background:rgba(19,28,49,.95);
+      color:var(--text);
+      font-size:12px;
+      line-height:1.25;
+      white-space:nowrap;
+    }
+
+    .old-price-chip strong{
+      font-family:var(--mono);
+      font-weight:700;
+    }
+
+    .old-price-chip.item-tag{
+      max-width:260px;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      border-color:rgba(96,165,250,.45);
+      background:rgba(30,58,138,.28);
+      color:#dbeafe;
+      font-weight:700;
+    }
+
+    .old-price-chip.buy-tag{
+      border-color:rgba(245,158,11,.45);
+      background:rgba(245,158,11,.12);
+      color:#fde68a;
+    }
+
+    .old-price-chip.sell-tag{
+      border-color:rgba(34,197,94,.45);
+      background:rgba(34,197,94,.12);
+      color:#bbf7d0;
+    }
+
+    .old-price-chip.new-tag{
+      border-color:rgba(148,163,184,.35);
+      background:rgba(30,41,59,.75);
+      color:#cbd5e1;
+    }
+
+    .old-price-sub{
+      opacity:.82;
+      font-size:11px;
     }
 
     .sticky-actions{
@@ -1088,8 +1155,10 @@
 
   <div class="sticky-bar">
     <div class="sticky-inner">
-      <div class="sticky-note">
-        Enter = next field, Shift+Enter = previous, Arrow keys = vertical movement. Duplicate invoice blocks item entry.
+      <div class="sticky-note" id="stickyNote">
+        <div class="sticky-old-prices" id="stickyOldPrices" aria-live="polite">
+          <span class="sticky-hint">Enter = next field, Shift+Enter = previous, Arrow keys = vertical movement. Duplicate invoice blocks item entry.</span>
+        </div>
       </div>
       <div class="sticky-actions">
         <button class="btn" id="addRowBtnSticky">+ Add row</button>
@@ -2001,6 +2070,7 @@ if (baseLanding > 0) {
 }
 
       calculateRow(row);
+      updateStickyOldPrices(row, item);
     }
 
     function newItemRow(prefill={}){
@@ -2108,6 +2178,7 @@ if (baseLanding > 0) {
         updatePayableFromItems();
         maybeEnableSave();
         schedulePurchaseDraftSave();
+        updateStickyOldPrices(null);
       });
       wrap.appendChild(removeBtn);
 
@@ -2903,6 +2974,7 @@ if (baseLanding > 0) {
       byId("items").innerHTML = "";
       duplicateInvoiceFound = false;
       clearBillScanPreview();
+      updateStickyOldPrices(null);
       setItemsEnabled(false);
       newItemRow();
       maybeEnableSave();
@@ -4098,8 +4170,126 @@ if (baseLanding > 0) {
       }
     }
 
+    const STICKY_DEFAULT_HINT = "Enter = next field, Shift+Enter = previous, Arrow keys = vertical movement. Duplicate invoice blocks item entry.";
+
+    function findStockItemForRow(row){
+      if(!row || !stockData.length) return null;
+      const f = getRowFields(row);
+      const codeVal = normalizeSearchText(f.code?.value || "");
+      const barcodeVal = normalizeSearchText(f.barcode?.value || "");
+      const nameVal = normalizeSearchText(f.name?.value || "");
+
+      if(codeVal){
+        const byCode = stockData.find(it => normalizeSearchText(it.item_code || "") === codeVal);
+        if(byCode) return byCode;
+      }
+      if(barcodeVal){
+        const byBarcode = stockData.find(it => normalizeSearchText(it.barcode || "") === barcodeVal);
+        if(byBarcode) return byBarcode;
+      }
+      if(nameVal){
+        const byName = stockData.find(it => normalizeSearchText(it.item_name || "") === nameVal);
+        if(byName) return byName;
+      }
+      return null;
+    }
+
+    function updateStickyOldPrices(row, explicitStockItem = null){
+      const box = byId("stickyOldPrices");
+      if(!box) return;
+
+      if(!row || !row.isConnected){
+        box.innerHTML = `<span class="sticky-hint">${STICKY_DEFAULT_HINT}</span>`;
+        return;
+      }
+
+      const f = getRowFields(row);
+      const rawCode = String(f.code?.value || "").trim();
+      const rawName = String(f.name?.value || "").trim();
+      const rawBarcode = String(f.barcode?.value || "").trim();
+
+      if(!rawCode && !rawName && !rawBarcode){
+        box.innerHTML = `<span class="sticky-hint">${STICKY_DEFAULT_HINT}</span>`;
+        return;
+      }
+
+      const stockItem = explicitStockItem || findStockItemForRow(row);
+      const label = [stockItem?.item_code || rawCode, stockItem?.item_name || rawName].filter(Boolean).join(" · ");
+
+      if(!stockItem){
+        box.innerHTML = `
+          <span class="old-price-chip item-tag" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
+          <span class="old-price-chip new-tag">Old Purchase: <strong>—</strong> &nbsp;|&nbsp; Old Sale: <strong>—</strong> <span class="old-price-sub">(New item)</span></span>
+        `;
+        return;
+      }
+
+      const oldPurch = num(stockItem.purchase_price);
+      const oldPurchGst = num(stockItem.purchase_price_gst);
+      const oldLanding = num(stockItem.landing);
+      const mainPurchase = oldPurch > 0 ? oldPurch : (oldLanding > 0 ? oldLanding : oldPurchGst);
+
+      const purchExtras = [];
+      if(oldPurchGst > 0 && Math.abs(oldPurchGst - mainPurchase) > 0.005){
+        purchExtras.push(`+GST ₹${fmt2(oldPurchGst)}`);
+      }
+      if(oldLanding > 0 && Math.abs(oldLanding - mainPurchase) > 0.005 && Math.abs(oldLanding - oldPurchGst) > 0.005){
+        purchExtras.push(`Landing ₹${fmt2(oldLanding)}`);
+      }
+      const purchExtraHtml = purchExtras.length
+        ? ` <span class="old-price-sub">(${purchExtras.join(" · ")})</span>`
+        : "";
+
+      const p1 = num(stockItem.price1);
+      const p1g = num(stockItem.price1_gst);
+      const p2 = num(stockItem.price2);
+      const p2g = num(stockItem.price2_gst);
+      const p3 = num(stockItem.price3);
+      const p3g = num(stockItem.price3_gst);
+
+      const saleParts = [];
+      if(p1 > 0 || p1g > 0){
+        saleParts.push(`P1 <strong>₹${fmt2(p1 || p1g)}</strong>${p1 > 0 && p1g > 0 && Math.abs(p1g - p1) > 0.005 ? `<span class="old-price-sub"> (+GST ₹${fmt2(p1g)})</span>` : ""}`);
+      }
+      if(p2 > 0 || p2g > 0){
+        saleParts.push(`P2 <strong>₹${fmt2(p2 || p2g)}</strong>`);
+      }
+      if(p3 > 0 || p3g > 0){
+        saleParts.push(`P3 <strong>₹${fmt2(p3 || p3g)}</strong>`);
+      }
+      const saleHtml = saleParts.length ? saleParts.join(" · ") : "<strong>—</strong>";
+
+      box.innerHTML = `
+        <span class="old-price-chip item-tag" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
+        <span class="old-price-chip buy-tag">Old Purchase: <strong>${mainPurchase > 0 ? `₹${fmt2(mainPurchase)}` : "—"}</strong>${purchExtraHtml}</span>
+        <span class="old-price-chip sell-tag">Old Sale: ${saleHtml}</span>
+      `;
+    }
+
+    function setupStickyOldPriceTracker(){
+      const itemsEl = byId("items");
+      if(itemsEl){
+        itemsEl.addEventListener("focusin", e => {
+          const row = e.target.closest("#items .grid");
+          updateStickyOldPrices(row);
+        });
+        itemsEl.addEventListener("click", e => {
+          const row = e.target.closest("#items .grid");
+          if(row) updateStickyOldPrices(row);
+        });
+        itemsEl.addEventListener("input", e => {
+          const col = e.target?.dataset?.col;
+          if(col === "item_code" || col === "barcode" || col === "item_name"){
+            updateStickyOldPrices(e.target.closest("#items .grid"));
+          }
+        });
+      }
+      byId("invoiceRow")?.addEventListener("focusin", () => updateStickyOldPrices(null));
+    }
+
     function setupBillPhotoScanner(){
       loadBillScanDefaults();
+      setupStickyOldPriceTracker();
 
       byId("takeBillPhotoBtn")?.addEventListener("click", () => byId("billCameraInput")?.click());
       byId("uploadBillPhotoBtn")?.addEventListener("click", () => byId("billUploadInput")?.click());

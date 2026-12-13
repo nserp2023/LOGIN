@@ -295,6 +295,12 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .copy{background:var(--amazon-dark);text-align:center;padding:12px;font-size:13px;color:#cbd5e1}
 .float-wa{display:none}
 .float-cart{position:fixed;right:16px;bottom:16px;height:54px;border-radius:999px;border:none;background:var(--amazon-yellow);color:#111;font-size:15px;font-weight:900;padding:0 18px;z-index:1001;box-shadow:0 4px 18px rgba(0,0,0,.28)}
+.float-voice{position:fixed;left:16px;bottom:16px;height:46px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:var(--amazon-dark);color:#fff;font-size:13px;font-weight:800;padding:0 14px;z-index:1001;box-shadow:0 4px 18px rgba(0,0,0,.28);display:none;align-items:center;gap:8px;transition:transform .15s ease,background .15s ease}
+.float-voice.visible{display:inline-flex}
+.float-voice.playing{background:#0f5132;border-color:#22c55e}
+.voice-dot{width:8px;height:8px;border-radius:50%;background:var(--amazon-yellow);flex:0 0 auto}
+.float-voice.playing .voice-dot{background:#4ade80;box-shadow:0 0 0 0 rgba(74,222,128,.7);animation:voicePulse 1.3s infinite}
+@keyframes voicePulse{0%{box-shadow:0 0 0 0 rgba(74,222,128,.7)}70%{box-shadow:0 0 0 9px rgba(74,222,128,0)}100%{box-shadow:0 0 0 0 rgba(74,222,128,0)}}
 .overlay{position:fixed;inset:0;background:rgba(15,23,42,.62);z-index:2000;opacity:0;pointer-events:none;transition:.2s}.overlay.show{opacity:1;pointer-events:auto}
 .drawer{position:fixed;right:0;top:0;bottom:0;width:min(440px,100%);background:#fff;z-index:2001;transform:translateX(105%);transition:.25s;display:flex;flex-direction:column;box-shadow:-10px 0 35px rgba(0,0,0,.2)}.drawer.show{transform:none}
 .drawer-head{padding:18px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}.drawer-head button{border:none;background:#f1f5f9;border-radius:50%;width:36px;height:36px;font-size:20px}
@@ -394,6 +400,8 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
   <div class="copy">© <span id="year"></span> VAJRA LIGHTS AND ELECTRICALS</div>
 </footer>
 
+<button class="float-voice" id="welcomeVoiceBtn" type="button" onclick="toggleWelcomeVoice()" aria-label="Play or stop welcome voice message"><span class="voice-dot" aria-hidden="true"></span><span id="welcomeVoiceLabel">Discount Info</span></button>
+<audio id="welcomeAudio" src="welcome-voice.mp3" preload="auto"></audio>
 <button class="float-cart" onclick="openCart()">Cart · <span data-cart-count>0</span></button>
 
 <div class="overlay" id="pageOverlay" onclick="handleOverlayClick()"></div>
@@ -405,7 +413,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 
 <section class="modal" id="mobileModal" aria-modal="true" role="dialog">
   <h2>Welcome to Vajra</h2><p>Enter your mobile number so we can contact you about product availability, prices, and your cart.</p>
-  <div class="field"><label for="welcomeMobile">Mobile number</label><div class="phone-field"><span>+91</span><input id="welcomeMobile" inputmode="numeric" maxlength="10" autocomplete="tel" placeholder="10-digit number"></div></div>
+  <div class="field"><label for="welcomeMobile">Mobile number</label><div class="phone-field"><span>+91</span><input id="welcomeMobile" inputmode="numeric" maxlength="10" autocomplete="tel" placeholder="10-digit number" onkeydown="if(event.key==='Enter'){event.preventDefault();saveWelcomeMobile();}"></div></div>
   <button class="primary" onclick="saveWelcomeMobile()">Continue shopping</button><div class="error" id="welcomeError"></div>
 </section>
 
@@ -663,12 +671,82 @@ function closePanels(){ document.getElementById('pageOverlay').classList.remove(
 function showModal(id){ closePanels(); document.getElementById('pageOverlay').classList.add('show'); document.getElementById(id).classList.add('show'); }
 function handleOverlayClick(){ if(document.getElementById('mobileModal').classList.contains('show') && !validMobile(customerMobile)) return; closePanels(); }
 
+const WELCOME_VOICE_TEXT = "വജ്ര ലൈറ്റ്സ് ആൻഡ് ഇലക്ട്രിക്കൽസിലേക്ക് സ്വാഗതം. ഇവിടെ കാണിച്ചിരിക്കുന്ന വിലയ്ക്ക് പുറമെ, ഓരോ ഐറ്റത്തിനും പ്രത്യേക അധിക ഡിസ്കൗണ്ടുകൾ ഉണ്ടാകും. അതിനാൽ നിങ്ങൾക്ക് ആവശ്യമുള്ള ഐറ്റങ്ങൾ എല്ലാം സെലക്ട് ചെയ്ത്, ആഡ് ടു കാർട്ട് ചെയ്ത് പ്രൊസീഡ് ചെയ്യൂ. പ്രൊസീഡ് ചെയ്തതിനു ശേഷം ഞങ്ങളുടെ ഷോപ്പിൽ നിന്നും പ്രത്യേക ഡിസ്കൗണ്ട് നൽകി നിങ്ങളെ ബന്ധപ്പെടുന്നതാണ്. നന്ദി.";
+let welcomeVoicePlaying = false;
+
+function updateWelcomeVoiceButton(isPlaying){
+  welcomeVoicePlaying = Boolean(isPlaying);
+  const btn = document.getElementById('welcomeVoiceBtn');
+  const label = document.getElementById('welcomeVoiceLabel');
+  if(!btn || !label) return;
+  btn.classList.add('visible');
+  btn.classList.toggle('playing', welcomeVoicePlaying);
+  label.textContent = welcomeVoicePlaying ? 'Stop Voice' : 'Discount Info';
+}
+
+function stopWelcomeVoice(){
+  const audio = document.getElementById('welcomeAudio');
+  if(audio){
+    audio.pause();
+    audio.currentTime = 0;
+  }
+  if('speechSynthesis' in window){
+    try{ window.speechSynthesis.cancel(); }catch(_){}
+  }
+  updateWelcomeVoiceButton(false);
+}
+
+function playWelcomeVoiceFallback(){
+  if(!('speechSynthesis' in window)) return;
+  try{
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(WELCOME_VOICE_TEXT);
+    utter.lang = 'ml-IN';
+    utter.rate = 0.95;
+    utter.onstart = () => updateWelcomeVoiceButton(true);
+    utter.onend = () => updateWelcomeVoiceButton(false);
+    utter.onerror = () => updateWelcomeVoiceButton(false);
+    window.speechSynthesis.speak(utter);
+  }catch(_){
+    updateWelcomeVoiceButton(false);
+  }
+}
+
+function playWelcomeVoice(){
+  const audio = document.getElementById('welcomeAudio');
+  if(!audio){
+    playWelcomeVoiceFallback();
+    return;
+  }
+  try{
+    audio.currentTime = 0;
+    audio.onplay = () => updateWelcomeVoiceButton(true);
+    audio.onended = () => updateWelcomeVoiceButton(false);
+    audio.onpause = () => {
+      if(audio.ended || audio.currentTime === 0) updateWelcomeVoiceButton(false);
+    };
+    const playPromise = audio.play();
+    if(playPromise && typeof playPromise.catch === 'function'){
+      playPromise.catch(() => playWelcomeVoiceFallback());
+    }
+  }catch(_){
+    playWelcomeVoiceFallback();
+  }
+}
+
+function toggleWelcomeVoice(){
+  if(welcomeVoicePlaying) stopWelcomeVoice();
+  else playWelcomeVoice();
+}
+
 function saveWelcomeMobile(){
   const input = document.getElementById('welcomeMobile');
   if(!validMobile(input.value)){ document.getElementById('welcomeError').textContent='Please enter a valid 10-digit mobile number.'; return; }
   customerMobile = normalizedMobile(input.value);
   localStorage.setItem('vajra_customer_mobile', customerMobile);
-  closePanels(); showToast('Thank you. You can now add products to your cart.');
+  closePanels();
+  playWelcomeVoice();
+  showToast('Thank you. Select items, Add to Cart & Proceed for extra discounts!');
 }
 
 function openCheckout(){

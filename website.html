@@ -265,8 +265,9 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
   box-shadow:0 1px 4px rgba(15,23,42,.08);
 }
 .card:hover{box-shadow:0 3px 16px rgba(15,23,42,.16);transform:translateY(-1px)}
-.img{height:210px;background:#fff;position:relative;display:flex;align-items:center;justify-content:center;border-bottom:1px solid #eef0f2}
-.img img{width:100%;height:100%;object-fit:contain;object-position:center;display:block}
+.img{height:210px;background:#fff;position:relative;display:flex;align-items:center;justify-content:center;border-bottom:1px solid #eef0f2;cursor:zoom-in}
+.img img{width:100%;height:100%;object-fit:contain;object-position:center;display:block;transition:transform .18s ease}
+.img:hover img{transform:scale(1.03)}
 .stock{
   position:absolute;top:8px;left:8px;background:#e6f4ea;color:#0a6d22;
   border:1px solid #b7dfc1;padding:4px 7px;border-radius:999px;font-size:11px;font-weight:900;
@@ -297,8 +298,14 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .overlay{position:fixed;inset:0;background:rgba(15,23,42,.62);z-index:2000;opacity:0;pointer-events:none;transition:.2s}.overlay.show{opacity:1;pointer-events:auto}
 .drawer{position:fixed;right:0;top:0;bottom:0;width:min(440px,100%);background:#fff;z-index:2001;transform:translateX(105%);transition:.25s;display:flex;flex-direction:column;box-shadow:-10px 0 35px rgba(0,0,0,.2)}.drawer.show{transform:none}
 .drawer-head{padding:18px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}.drawer-head button{border:none;background:#f1f5f9;border-radius:50%;width:36px;height:36px;font-size:20px}
-.cart-items{padding:12px;overflow:auto;flex:1}.cart-row{display:grid;grid-template-columns:64px 1fr auto;gap:10px;padding:10px 0;border-bottom:1px solid #eee}.cart-row img{width:64px;height:64px;object-fit:contain;border:1px solid #eee;border-radius:7px}.cart-row h4{font-size:13px;line-height:1.35;margin-bottom:4px}.qty{display:flex;align-items:center;gap:7px;margin-top:7px}.qty button{width:27px;height:27px;border:1px solid #c7c7c7;background:#fff;border-radius:6px}.remove{border:none;background:none;color:#b91c1c;font-size:12px;margin-top:7px}.drawer-foot{border-top:1px solid var(--line);padding:16px}.total{display:flex;justify-content:space-between;font-weight:900;margin-bottom:12px}.checkout-btn{width:100%;border:none;border-radius:999px;padding:13px;background:var(--amazon-yellow);font-weight:950}.checkout-btn:disabled{opacity:.55;cursor:not-allowed}
+.cart-items{padding:12px;overflow:auto;flex:1}.cart-row{display:grid;grid-template-columns:64px 1fr auto;gap:10px;padding:10px 0;border-bottom:1px solid #eee}.cart-row img{width:64px;height:64px;object-fit:contain;border:1px solid #eee;border-radius:7px;cursor:zoom-in}.cart-row h4{font-size:13px;line-height:1.35;margin-bottom:4px}.qty{display:flex;align-items:center;gap:7px;margin-top:7px}.qty button{width:27px;height:27px;border:1px solid #c7c7c7;background:#fff;border-radius:6px}.remove{border:none;background:none;color:#b91c1c;font-size:12px;margin-top:7px}.drawer-foot{border-top:1px solid var(--line);padding:16px}.total{display:flex;justify-content:space-between;font-weight:900;margin-bottom:12px}.checkout-btn{width:100%;border:none;border-radius:999px;padding:13px;background:var(--amazon-yellow);font-weight:950}.checkout-btn:disabled{opacity:.55;cursor:not-allowed}
 .modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-46%);width:min(430px,calc(100% - 28px));background:#fff;border-radius:15px;z-index:2101;padding:22px;box-shadow:0 24px 80px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:.2s}.modal.show{opacity:1;pointer-events:auto;transform:translate(-50%,-50%)}.modal h2{margin-bottom:7px}.modal p{color:var(--muted);line-height:1.45;font-size:14px;margin-bottom:15px}.field{margin-bottom:12px}.field label{display:block;font-size:12px;font-weight:800;margin-bottom:5px}.field input,.field textarea{width:100%;border:1px solid #aeb4bc;border-radius:8px;padding:11px;outline:none}.field input:focus,.field textarea:focus{border-color:#e09600;box-shadow:0 0 0 2px rgba(254,189,105,.3)}.phone-field{display:grid;grid-template-columns:58px 1fr}.phone-field span{display:grid;place-items:center;background:#f1f5f9;border:1px solid #aeb4bc;border-right:0;border-radius:8px 0 0 8px}.phone-field input{border-radius:0 8px 8px 0}.primary{width:100%;border:none;border-radius:999px;background:var(--amazon-yellow);padding:12px;font-weight:900}.error{color:#b91c1c;font-size:13px;min-height:18px;margin-top:8px}.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,30px);background:#172033;color:#fff;padding:11px 17px;border-radius:999px;z-index:3000;opacity:0;pointer-events:none;transition:.25s;text-align:center;max-width:calc(100% - 24px)}.toast.show{opacity:1;transform:translate(-50%,0)}
+.image-lightbox{position:fixed;inset:0;z-index:2600;background:rgba(8,12,20,.88);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:18px;opacity:0;pointer-events:none;transition:opacity .2s ease}
+.image-lightbox.show{opacity:1;pointer-events:auto}
+.image-lightbox-img{max-width:92vw;max-height:88vh;width:auto;height:auto;object-fit:contain;background:#fff;border-radius:12px;box-shadow:0 24px 70px rgba(0,0,0,.55);transform:scale(.94);transition:transform .2s ease;display:block}
+.image-lightbox.show .image-lightbox-img{transform:scale(1)}
+.image-lightbox-close{position:fixed;top:16px;right:16px;width:44px;height:44px;border:none;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:28px;line-height:1;display:grid;place-items:center;backdrop-filter:blur(6px);transition:background .15s ease}
+.image-lightbox-close:hover{background:rgba(255,255,255,.3)}
 
 @media(max-width:1200px){.products{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:950px){.products{grid-template-columns:repeat(3,1fr)}.top-inner{grid-template-columns:1fr auto auto}.search-wrap{grid-column:1/-1;grid-row:2}.led-board{min-width:0}.status{top:112px}}
@@ -409,6 +416,10 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
   <div class="field"><label for="customerNote">Message (optional)</label><textarea id="customerNote" rows="3" maxlength="500" placeholder="Delivery place, preferred brand, or any question"></textarea></div>
   <button class="primary" id="submitCheckout" onclick="submitCheckout()">Submit enquiry</button><div class="error" id="checkoutError"></div>
 </section>
+<div class="image-lightbox" id="imageLightbox" role="dialog" aria-modal="true" aria-label="Product image preview" onclick="if(event.target===this) closeImageLightbox()">
+  <button class="image-lightbox-close" type="button" onclick="closeImageLightbox()" aria-label="Close image">&times;</button>
+  <img class="image-lightbox-img" id="imageLightboxImg" src="" alt="Product image">
+</div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -537,9 +548,9 @@ function productCard(p){
   const off = p.price ? p.discount_percent : 0;
   return `
     <div class="card">
-      <div class="img">
+      <div class="img" data-full-src="${escapeAttr(p.product_image_url)}" data-alt="${escapeAttr(p.item_name)}" onclick="openImageLightbox(this.dataset.fullSrc, this.dataset.alt)">
         <span class="stock ${p.balance>0?'':'out'}">${p.balance>0?'In Stock':'Ask Stock'}</span>
-        <img src="${optimizeImage(p.product_image_url)}" loading="lazy" onerror="this.closest('.card').style.display='none'">
+        <img src="${optimizeImage(p.product_image_url)}" alt="${escapeAttr(p.item_name)}" loading="lazy" onerror="this.closest('.card').style.display='none'">
       </div>
       <div class="body">
         <div class="name">${escapeHtml(p.item_name)}</div>
@@ -555,12 +566,39 @@ function productCard(p){
     </div>`;
 }
 
-function optimizeImage(url){
+function optimizeImage(url, width = 700){
+  if(!url) return '';
   if(url.includes('res.cloudinary.com') && url.includes('/upload/')){
-    return url.replace('/upload/','/upload/f_auto,q_auto,w_700,c_pad,b_white/');
+    return url.replace('/upload/',`/upload/f_auto,q_auto,w_${width},c_pad,b_white/`);
   }
   return url;
 }
+
+function openImageLightbox(url, altText = 'Product image'){
+  if(!url) return;
+  const box = document.getElementById('imageLightbox');
+  const img = document.getElementById('imageLightboxImg');
+  if(!box || !img) return;
+  img.alt = altText || 'Product image';
+  img.src = optimizeImage(url, 1600);
+  box.classList.add('show');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeImageLightbox(){
+  const box = document.getElementById('imageLightbox');
+  const img = document.getElementById('imageLightboxImg');
+  if(!box) return;
+  box.classList.remove('show');
+  document.body.style.overflow = '';
+  if(img) img.src = '';
+}
+
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape' && document.getElementById('imageLightbox')?.classList.contains('show')){
+    closeImageLightbox();
+  }
+});
 
 function formatPrice(n){
   const v = Math.round(Number(n || 0));
@@ -614,7 +652,7 @@ function renderCart(){
   document.getElementById('checkoutButton').disabled = !cart.length;
   if(!cart.length){ itemsBox.innerHTML='<div class="empty"><b>Your cart is empty</b><br><small>Add products to send an enquiry.</small></div>'; return; }
   itemsBox.innerHTML = cart.map(item=>`<div class="cart-row">
-    <img src="${escapeAttr(optimizeImage(item.image_url || ''))}" alt="">
+    <img src="${escapeAttr(optimizeImage(item.image_url || ''))}" alt="${escapeAttr(item.item_name)}" data-full-src="${escapeAttr(item.image_url || '')}" onclick="openImageLightbox(this.dataset.fullSrc, this.alt)">
     <div><h4>${escapeHtml(item.item_name)}</h4><small>${escapeHtml(item.item_code)}</small><div class="qty"><button onclick="changeQuantity('${escapeAttr(item.product_id)}',-1)">−</button><b>${item.quantity}</b><button onclick="changeQuantity('${escapeAttr(item.product_id)}',1)">+</button></div></div>
     <div><b>${formatPrice(Number(item.displayed_price || 0) * Number(item.quantity || 0))}</b><br><button class="remove" onclick="removeFromCart('${escapeAttr(item.product_id)}')">Remove</button></div>
   </div>`).join('');

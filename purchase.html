@@ -2857,7 +2857,7 @@ if (baseLanding > 0) {
           round_off: inv.round_off,
           payable: inv.payable
         }, { onConflict: "purchase_number" })
-        .select("id")
+        .select("id, purchase_number")
         .limit(1);
 
       if(e1){
@@ -2868,6 +2868,16 @@ if (baseLanding > 0) {
       }
 
       const purchase_id = pd?.[0]?.id;
+      let savedPurchaseNumber = pd?.[0]?.purchase_number || "";
+      if(!savedPurchaseNumber && purchase_id){
+        const { data: savedHeader } = await sb
+          .from("purchase_details")
+          .select("purchase_number")
+          .eq("id", purchase_id)
+          .maybeSingle();
+        savedPurchaseNumber = savedHeader?.purchase_number || "";
+      }
+      if(!savedPurchaseNumber) savedPurchaseNumber = inv.purchase_number;
 
       for (const it of items) {
         const { data: existing } = await sb
@@ -2952,13 +2962,12 @@ if (baseLanding > 0) {
         console.error("Purchase order reconciliation failed:", error);
       }
 
-      const savedPurchaseNumber = inv.purchase_number;
       const poMessage = poReconciliationError
         ? ` <span class="warn">Purchase was saved, but pending PO quantities could not be updated: ${poReconciliationError.message || poReconciliationError}</span>`
         : poReconciliation?.updatedLines
           ? ` <span class="ok">${poReconciliation.updatedLines} pending PO item line(s) updated.</span>`
           : "";
-      status.innerHTML = `<span class="ok">Purchase ${savedPurchaseNumber} saved successfully.</span>${poMessage}`;
+      status.innerHTML = `<span class="ok">Purchase <strong>${escapeHtml(savedPurchaseNumber)}</strong> saved successfully.</span>${poMessage}`;
       clearPurchaseDraft("Saved - backup cleared");
       byId("purchaseNumber").value = await generatePurchaseNumber();
       byId("invoiceNumber").value = "";

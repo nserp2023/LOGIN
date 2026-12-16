@@ -138,7 +138,7 @@
     body.compact-entry.restore-peek .topbar{padding:0;margin-bottom:12px}
     .entry-toggle-pill{position:fixed;right:14px;bottom:78px;z-index:120;height:36px;border-radius:999px;border:1px solid #cdddff;background:#eef4ff;color:#1e4db7;font-weight:900;padding:0 12px;box-shadow:var(--shadow);cursor:pointer}
     body:not(.compact-entry) .entry-toggle-pill{display:none}
-    .pending-popup-overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(15,23,42,.35);backdrop-filter:blur(5px);z-index:30000;padding:18px}.pending-popup-overlay.show{display:flex}.pending-popup{width:min(92vw,520px);background:#fff;color:#14213d;border:1px solid #fed7aa;border-radius:18px;box-shadow:0 24px 70px rgba(124,45,18,.28);padding:20px}.pending-popup h3{margin:0 0 10px;color:#c2410c;font-size:22px}.pending-popup p{margin:0 0 14px;color:#334155;line-height:1.55;white-space:pre-line}.pending-popup .popup-actions{display:flex;justify-content:flex-end;gap:10px}.pending-popup button{height:40px;padding:0 16px;border:none;border-radius:12px;font-weight:900;cursor:pointer}.pending-popup .ok-btn{background:#ea580c;color:white}.pending-popup .soft-btn{background:#ffedd5;color:#9a3412}
+    .pending-popup-overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(15,23,42,.35);backdrop-filter:blur(5px);z-index:30000;padding:18px}.pending-popup-overlay.show{display:flex}.pending-popup{width:min(92vw,520px);background:#fff;color:#14213d;border:1px solid #fed7aa;border-radius:18px;box-shadow:0 24px 70px rgba(124,45,18,.28);padding:20px}.pending-popup h3{margin:0 0 10px;color:#c2410c;font-size:22px}.pending-popup p{margin:0 0 14px;color:#334155;line-height:1.55;white-space:pre-line}.pending-popup .popup-actions{display:flex;justify-content:flex-end;gap:10px}.pending-popup button{height:40px;padding:0 16px;border:none;border-radius:12px;font-weight:900;cursor:pointer;outline:none}.pending-popup button:focus,.pending-popup button:focus-visible{box-shadow:0 0 0 3px rgba(37,99,235,.45),0 0 0 1px #fff inset}.pending-popup .ok-btn{background:#ea580c;color:white}.pending-popup .soft-btn{background:#ffedd5;color:#9a3412}
 
     .num-input,.qty,.price{text-align:right;font-variant-numeric:tabular-nums}
     .amount-cell,.stock-cell,.pending-box{font-variant-numeric:tabular-nums}
@@ -247,13 +247,15 @@
 
   <button id="entryTogglePill" class="entry-toggle-pill" type="button">Normal View</button>
 
-  <div id="pendingPopupOverlay" class="pending-popup-overlay" tabindex="-1" aria-hidden="true"><div class="pending-popup"><h3>Pending Order Already Exists</h3><p id="pendingPopupMessage"></p><div class="popup-actions"><button type="button" class="soft-btn" onclick="closePendingPopup()">OK, Continue</button><button type="button" class="ok-btn" onclick="focusPendingPopupQty()">Change Qty</button></div></div></div>
+  <div id="pendingPopupOverlay" class="pending-popup-overlay" tabindex="-1" aria-hidden="true"><div class="pending-popup" role="dialog" aria-modal="true" aria-labelledby="pendingPopupTitle"><h3 id="pendingPopupTitle">Pending Order Already Exists</h3><p id="pendingPopupMessage"></p><div class="popup-actions"><button type="button" id="pendingPopupOkBtn" class="soft-btn" onclick="closePendingPopup(true)">OK, Continue</button><button type="button" id="pendingPopupChangeBtn" class="ok-btn" onclick="focusPendingPopupQty()">Change Qty</button></div></div></div>
 
 <script>
 const sb = window.sbcc;
 let stockData = [];
 let lastPrices = {};
 let pendingMap = {};
+let pendingDetailsMap = {};
+let pendingPopupOpenedAt = 0;
 let currentRowId = 0;
 let dropdown = null;
 let activeIndex = 0;
@@ -437,11 +439,91 @@ async function loadLastPrices(){
   (data || []).forEach(x => { if(x.item_code && lastPrices[x.item_code] == null) lastPrices[x.item_code] = x.price; });
 }
 
+function pendingCodeKey(code){
+  return clean(code).toUpperCase();
+}
+
+function getOldPendingQty(code){
+  const key = pendingCodeKey(code);
+  return key ? Number(pendingMap[key] || 0) : 0;
+}
+
+function getOldPendingDetails(code){
+  const key = pendingCodeKey(code);
+  return key && Array.isArray(pendingDetailsMap[key]) ? pendingDetailsMap[key] : [];
+}
+
 async function loadPendingData(){
-  const {data, error} = await sb.from("purchase_order_pending_view").select("item_code,item_name,total_pending");
   pendingMap = {};
-  if(error){ console.warn("Pending view not loaded", error); setStatus("READY - Pending view not found/allowed. Pending warning will be 0 until SQL view is created.", false); return; }
-  (data || []).forEach(x => { const code = clean(x.item_code); if(code) pendingMap[code] = Number(x.total_pending || 0); });
+  pendingDetailsMap = {};
+  try{
+    const orders = [];
+    const pageSize = 1000;
+    for(let from = 0; ; from += pageSize){
+      const { data, error } = await sb
+        .from("purchase_order_details")
+        .select("id,po_number,order_date,supplier_name,status,is_cancelled")
+        .range(from, from + pageSize - 1);
+      if(error) throw error;
+      if(data && data.length) orders.push(...data);
+      if(!data || data.length < pageSize) break;
+    }
+
+    const activeOrderMap = new Map();
+    orders.forEach(o => {
+      if(!o || !o.id) return;
+      if(loadedPOId && Number(o.id) === Number(loadedPOId)) return;
+      const status = String(o.status || "").trim().toUpperCase();
+      if(o.is_cancelled === true || o.cancelled === true || status === "CANCELLED") return;
+      activeOrderMap.set(Number(o.id), o);
+    });
+
+    const activeOrderIds = [...activeOrderMap.keys()];
+    if(!activeOrderIds.length) return;
+
+    const chunkSize = 100;
+    const allLines = [];
+    for(let i = 0; i < activeOrderIds.length; i += chunkSize){
+      const chunk = activeOrderIds.slice(i, i + chunkSize);
+      for(let from = 0; ; from += pageSize){
+        const { data, error } = await sb
+          .from("purchase_order_item_details")
+          .select("purchase_order_id,item_code,item_name,quantity,received_qty,status")
+          .in("purchase_order_id", chunk)
+          .range(from, from + pageSize - 1);
+        if(error) throw error;
+        if(data && data.length) allLines.push(...data);
+        if(!data || data.length < pageSize) break;
+      }
+    }
+
+    allLines.forEach(line => {
+      if(!line) return;
+      const lineStatus = String(line.status || "").trim().toUpperCase();
+      if(lineStatus === "CANCELLED") return;
+      const order = activeOrderMap.get(Number(line.purchase_order_id));
+      if(!order) return;
+
+      const qty = Number(line.quantity ?? line.qty ?? 0);
+      const received = Number(line.received_qty || 0);
+      const pending = Math.max(0, qty - received);
+      if(pending <= 0) return;
+
+      const key = pendingCodeKey(line.item_code);
+      if(!key) return;
+      pendingMap[key] = (pendingMap[key] || 0) + pending;
+      if(!pendingDetailsMap[key]) pendingDetailsMap[key] = [];
+      pendingDetailsMap[key].push({
+        po_number: order.po_number || `PO-${order.id}`,
+        order_date: order.order_date || "",
+        supplier_name: order.supplier_name || "",
+        pending_qty: pending
+      });
+    });
+  }catch(error){
+    console.warn("Pending PO load failed", error);
+    setStatus("READY - Could not load active pending POs: " + (error?.message || error), false);
+  }
 }
 
 async function loadNextPONumber(){
@@ -632,11 +714,11 @@ function showItemDropdown(input){
   showDropdown(input, items, item => {
     const row = input.closest(".item-row");
     fillRowFromStock(row, item);
-    const oldPending = Number(pendingMap[item.item_code] || 0);
+    const oldPending = getOldPendingQty(item.item_code);
     const qty = num(row.querySelector(".qty").value);
     const received = getReceived(row);
     const newPending = Math.max(0, qty - received);
-    if(oldPending > 0) showPendingPopup(item.item_name || item.item_code, oldPending, newPending, oldPending + newPending, row.querySelector(".qty"));
+    if(oldPending > 0) showPendingPopup(item.item_name || item.item_code, item.item_code, oldPending, newPending, oldPending + newPending, row.querySelector(".qty"));
   }, "item");
 }
 
@@ -679,7 +761,7 @@ function calcRow(row){
 
 function updatePending(row){
   const code = row.dataset.code || row.querySelector(".item-name").dataset.code || row.querySelector(".item-code").dataset.code || "";
-  const oldPending = code ? Number(pendingMap[code] || 0) : 0;
+  const oldPending = getOldPendingQty(code);
   const qty = num(row.querySelector(".qty").value);
   const received = getReceived(row);
   const newPending = Math.max(0, qty - received);
@@ -699,7 +781,7 @@ function calcAll(){
     qty += num(row.querySelector(".qty").value);
     amount += num(row.querySelector(".amount").textContent);
     const code = row.dataset.code || "";
-    oldPending += code ? Number(pendingMap[code] || 0) : 0;
+    oldPending += getOldPendingQty(code);
   });
   byId("sumItems").textContent = items;
   byId("sumQty").textContent = fmt2(qty);
@@ -726,7 +808,7 @@ function showDropdown(anchorInput, items, onPick, type){
         <div class="muted hide-mobile">${esc(it.address || "")}</div>
       `;
     }else{
-      const oldPending = Number(pendingMap[it.item_code] || 0);
+      const oldPending = getOldPendingQty(it.item_code);
       opt.innerHTML = `<div class="muted">${esc(it.item_code || "")}</div><div><strong>${esc(it.item_name || "")}</strong></div><div class="muted hide-mobile">Stock: ${fmt2(it.balance || 0)}</div><div class="muted hide-mobile">Pending: ${fmt2(oldPending)}</div><div class="muted hide-mobile">${lastPrices[it.item_code] != null ? "Last: " + fmt2(lastPrices[it.item_code]) : ""}</div>`;
     }
     opt.onclick = () => { onPick(it); hideDropdown(); };
@@ -770,16 +852,78 @@ window.addEventListener("scroll", e => {
   hideDropdown();
 }, true);
 
-function showPendingPopup(itemName, oldPending, newPending, totalPending, focusEl){
+function isPendingPopupOpen(){
+  return Boolean(byId("pendingPopupOverlay")?.classList.contains("show"));
+}
+
+function showPendingPopup(itemName, itemCode, oldPending, newPending, totalPending, focusEl){
   if(!oldPending || oldPending <= 0) return;
   pendingPopupReturnFocus = focusEl || null;
-  byId("pendingPopupMessage").textContent = `${itemName}\n\nOld pending qty: ${fmt2(oldPending)}\nThis order qty: ${fmt2(newPending)}\nTotal pending after this order: ${fmt2(totalPending)}\n\nPlease confirm before adding more order.`;
+  pendingPopupOpenedAt = Date.now();
+  const details = getOldPendingDetails(itemCode);
+  const poLines = details.slice(0, 4).map(d => {
+    const parts = [d.po_number, d.order_date, d.supplier_name].filter(Boolean).join(" · ");
+    return `• ${parts}: ${fmt2(d.pending_qty)}`;
+  });
+  if(details.length > 4) poLines.push(`• +${details.length - 4} more active PO(s)`);
+  const detailsBlock = poLines.length ? `\n\nActive Pending PO(s):\n${poLines.join("\n")}` : "";
+  byId("pendingPopupMessage").textContent = `${itemName}\n\nOld pending qty: ${fmt2(oldPending)}\nThis order qty: ${fmt2(newPending)}\nTotal pending after this order: ${fmt2(totalPending)}${detailsBlock}\n\nPress Enter for Change Qty, Arrow keys to switch, or Esc to close.`;
   const overlay = byId("pendingPopupOverlay");
-  overlay.classList.add("show"); overlay.setAttribute("aria-hidden","false"); setTimeout(() => overlay.focus(), 0);
+  overlay.classList.add("show");
+  overlay.setAttribute("aria-hidden","false");
+  setTimeout(() => {
+    const changeBtn = byId("pendingPopupChangeBtn");
+    if(changeBtn) changeBtn.focus();
+    else overlay.focus();
+  }, 30);
 }
-function closePendingPopup(){ const overlay = byId("pendingPopupOverlay"); overlay.classList.remove("show"); overlay.setAttribute("aria-hidden","true"); }
-function focusPendingPopupQty(){ closePendingPopup(); if(pendingPopupReturnFocus) setTimeout(() => { pendingPopupReturnFocus.focus(); pendingPopupReturnFocus.select?.(); }, 0); }
-document.addEventListener("keydown", e => { if(e.key === "Escape") closePendingPopup(); });
+
+function closePendingPopup(returnFocus = false){
+  const overlay = byId("pendingPopupOverlay");
+  if(!overlay) return;
+  overlay.classList.remove("show");
+  overlay.setAttribute("aria-hidden","true");
+  if(returnFocus && pendingPopupReturnFocus){
+    const target = pendingPopupReturnFocus;
+    setTimeout(() => { target.focus(); target.select?.(); }, 0);
+  }
+}
+
+function focusPendingPopupQty(){
+  closePendingPopup(true);
+}
+
+document.addEventListener("keydown", e => {
+  if(!isPendingPopupOpen()) return;
+  const okBtn = byId("pendingPopupOkBtn");
+  const changeBtn = byId("pendingPopupChangeBtn");
+
+  if(e.key === "Escape"){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    closePendingPopup(true);
+    return;
+  }
+
+  if(e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Tab"){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const nextBtn = document.activeElement === changeBtn ? okBtn : changeBtn;
+    nextBtn?.focus();
+    return;
+  }
+
+  if(e.key === "Enter"){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if(Date.now() - pendingPopupOpenedAt < 120) return;
+    if(document.activeElement === okBtn){
+      closePendingPopup(true);
+    }else{
+      focusPendingPopupQty();
+    }
+  }
+}, true);
 
 function collectRows(){
   const rows = [];
@@ -877,6 +1021,7 @@ async function loadPOForViewOrPrint(key, autoPrint=false){
 
     const po = await fetchPOHeader(key);
     loadedPOId = po.id;
+    await loadPendingData();
 
     const poNumber = getPOValue(po, ["po_number", "purchase_order_number", "order_number"], po.id);
     byId("poNumber").value = poNumber || "";

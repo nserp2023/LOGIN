@@ -506,6 +506,76 @@
         .reprint-last-btn:hover { background: #1e40af; }
         .reprint-last-btn:disabled { opacity: .65; cursor: wait; }
 
+        .landing-pct-btn {
+            padding: 10px 15px;
+            border: 1px solid rgba(251, 191, 36, 0.5);
+            border-radius: 6px;
+            background: #b45309;
+            color: #fff;
+            font-weight: 800;
+            font-size: 13px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background .15s, transform .08s;
+        }
+        .landing-pct-btn:hover { background: #92400e; }
+        .landing-pct-btn:active { transform: translateY(1px); }
+
+        .landing-pct-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(3px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 10050;
+        }
+        .landing-pct-overlay.show { display: flex; }
+        .landing-pct-card {
+            width: min(400px, 100%);
+            background: #1e293b;
+            color: #f8fafc;
+            border: 1px solid #475569;
+            border-radius: 12px;
+            padding: 18px 20px;
+            box-shadow: 0 22px 55px rgba(0, 0, 0, 0.45);
+        }
+        .landing-pct-card h3 { margin: 0 0 6px; font-size: 17px; color: #fde047; }
+        .landing-pct-card p { margin: 0 0 12px; font-size: 12.5px; color: #cbd5e1; line-height: 1.45; }
+        .landing-pct-input {
+            width: 100%;
+            height: 44px;
+            padding: 0 12px;
+            border-radius: 8px;
+            border: 1px solid #64748b;
+            background: #0f172a;
+            color: #fff;
+            font-size: 18px;
+            font-weight: 800;
+            outline: none;
+            box-sizing: border-box;
+        }
+        .landing-pct-input:focus { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25); }
+        .landing-pct-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 14px;
+        }
+        .landing-pct-actions button {
+            padding: 9px 16px;
+            border: 0;
+            border-radius: 8px;
+            font-weight: 800;
+            font-size: 13px;
+            cursor: pointer;
+        }
+        .landing-pct-cancel { background: #334155; color: #e2e8f0; }
+        .landing-pct-ok { background: #059669; color: #fff; }
+        .landing-pct-ok:hover { background: #047857; }
+
         .autocomplete-wrapper { position: relative; width: 100%; height: 100%; }
         
         .autocomplete-list {
@@ -1714,6 +1784,7 @@
         </div>
 
         <div id="draft_status_text" style="align-self:center;color:#22c55e;font-weight:800;font-size:12px;padding:8px 10px;border:1px solid rgba(34,197,94,.45);border-radius:6px;background:rgba(20,83,45,.35);">Auto Backup ON</div>
+        <button type="button" id="btn_landing_percent" class="landing-pct-btn" onclick="openLandingPercentModal()" title="Set all items' price to Landing + %">Landing +%</button>
         <button type="button" id="btn_reprint_last" class="reprint-last-btn" onclick="reprintLastDocument()" title="Print the most recently saved document in the selected mode">Reprint Last Bill</button>
 
         <div class="footer-actions" aria-label="Billing actions">
@@ -1735,6 +1806,18 @@
             <button type="button" id="btn_save" class="btn icon-btn icon-btn-save" data-tooltip="Print & save" aria-label="Print and save" title="Print & save" onclick="saveAndPrint()" tabindex="100">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/><path d="M18 12h.01"/></svg>
             </button>
+        </div>
+    </div>
+</div>
+
+<div id="landing_percent_overlay" class="landing-pct-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="landing_percent_title">
+    <div class="landing-pct-card">
+        <h3 id="landing_percent_title">Add % Above Landing (All Items)</h3>
+        <p>Enter the percentage to add on top of each item's Landing cost. Enter <b>0</b> or leave blank to keep prices unchanged.</p>
+        <input type="number" id="landing_percent_input" class="landing-pct-input" step="0.01" placeholder="e.g. 5 or 2" autocomplete="off">
+        <div class="landing-pct-actions">
+            <button type="button" id="landing_percent_cancel" class="landing-pct-cancel">Cancel</button>
+            <button type="button" id="landing_percent_ok" class="landing-pct-ok">OK</button>
         </div>
     </div>
 </div>
@@ -6419,6 +6502,19 @@ function calcTotal() {
             return;
         }
 
+        if(landingPercentModalOpen){
+            if(e.key === 'Escape'){
+                e.preventDefault();
+                e.stopPropagation();
+                closeLandingPercentModal();
+            }else if(e.key === 'Enter' || e.key === 'NumpadEnter'){
+                e.preventDefault();
+                e.stopPropagation();
+                applyLandingPercentToAllItems();
+            }
+            return;
+        }
+
         if(purchaseOrderPromptOpen){
             if(e.key === 'Escape'){
                 e.preventDefault();
@@ -8396,6 +8492,19 @@ async function handleBarcodeValue(code) {
             return;
         }
 
+        if(landingPercentModalOpen){
+            if(e.key === 'Escape'){
+                e.preventDefault();
+                e.stopPropagation();
+                closeLandingPercentModal();
+            }else if(e.key === 'Enter' || e.key === 'NumpadEnter'){
+                e.preventDefault();
+                e.stopPropagation();
+                applyLandingPercentToAllItems();
+            }
+            return;
+        }
+
         if(purchaseOrderPromptOpen){
             if(e.key === 'Escape'){
                 e.preventDefault();
@@ -8421,6 +8530,102 @@ async function handleBarcodeValue(code) {
             closeStockWarning();
         }
     }, true);
+
+    let landingPercentModalOpen = false;
+
+    function openLandingPercentModal(){
+        const overlay = document.getElementById('landing_percent_overlay');
+        const input = document.getElementById('landing_percent_input');
+        if(!overlay || !input) return;
+        landingPercentModalOpen = true;
+        input.value = '';
+        overlay.classList.add('show');
+        overlay.setAttribute('aria-hidden', 'false');
+        setTimeout(() => { input.focus(); input.select(); }, 0);
+    }
+
+    function closeLandingPercentModal(){
+        const overlay = document.getElementById('landing_percent_overlay');
+        if(!overlay) return;
+        landingPercentModalOpen = false;
+        overlay.classList.remove('show');
+        overlay.setAttribute('aria-hidden', 'true');
+    }
+
+    function getRowBaseLandingCost(row){
+        let item = null;
+        const raw = row.querySelector('.raw-data')?.value;
+        if(raw){
+            try{ item = JSON.parse(raw); }catch(_){}
+        }
+        const rawLanding = item ? (parseFloat(item.landing) || 0) : 0;
+        if(rawLanding > 0) return rawLanding;
+
+        const inpLanding = parseFloat(row.querySelector('.landing-inp')?.value) || 0;
+        if(inpLanding > 0) return inpLanding;
+
+        if(item){
+            const purchGst = getPurchasePriceGst(item);
+            if(purchGst > 0) return purchGst;
+        }
+        return 0;
+    }
+
+    function applyLandingPercentToAllItems(){
+        const input = document.getElementById('landing_percent_input');
+        const rawVal = String(input?.value ?? '').trim();
+        closeLandingPercentModal();
+
+        if(!rawVal) return;
+        const pct = parseFloat(rawVal);
+        if(!Number.isFinite(pct) || pct === 0) return;
+
+        let updated = 0;
+        let skippedNoLanding = 0;
+        document.querySelectorAll('#bill_body tr').forEach(row => {
+            const code = (row.querySelector('.code-inp')?.value || '').trim();
+            const name = (row.querySelector('.name-inp')?.value || '').trim();
+            if(!code && !name) return;
+
+            const baseLanding = getRowBaseLandingCost(row);
+            if(baseLanding <= 0){
+                skippedNoLanding++;
+                return;
+            }
+
+            const rId = row.id.replace(/^row_/, '');
+            const newPriceGst = baseLanding * (1 + pct / 100);
+            const discInp = row.querySelector('.disc-inp');
+            const priceGstInp = row.querySelector('.price-gst-inp');
+            if(discInp) discInp.value = '0';
+            if(priceGstInp) priceGstInp.value = newPriceGst.toFixed(2);
+            calcReverse(rId);
+            updated++;
+        });
+
+        if(updated > 0 && typeof scheduleDraftSave === 'function'){
+            scheduleDraftSave();
+        }
+
+        if(updated > 0){
+            const sign = pct > 0 ? '+' : '';
+            const extra = skippedNoLanding ? ` (${skippedNoLanding} item(s) had no landing cost and were skipped.)` : '';
+            if(typeof updateDraftStatus === 'function'){
+                updateDraftStatus(`Landing ${sign}${pct}% applied (${updated} item${updated === 1 ? '' : 's'})`);
+            }
+            if(skippedNoLanding){
+                alert(`Updated ${updated} item(s) to Landing ${sign}${pct}%.${extra}`);
+            }
+        }else if(skippedNoLanding > 0){
+            alert('No items had a landing cost to calculate from.');
+        }
+    }
+
+    document.getElementById('landing_percent_ok')?.addEventListener('click', applyLandingPercentToAllItems);
+    document.getElementById('landing_percent_cancel')?.addEventListener('click', closeLandingPercentModal);
+    document.getElementById('landing_percent_overlay')?.addEventListener('mousedown', (event) => {
+        if(event.target === event.currentTarget) closeLandingPercentModal();
+    });
 
 
 </script>

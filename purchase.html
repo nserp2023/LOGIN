@@ -2036,13 +2036,31 @@
 
     function fillRowFromStock(row, item){
       const { hsn, code, barcode, name, department, qty, price, disc, total, gstp, totalG, purch, purchG, landing, p1p, p1, p1g, p2p, p2, p2g, p3p, p3, p3g } = getRowFields(row);
+      const preserveBillPricing = row.dataset.fromBillScan === "1";
 
       code.value    = item.item_code || "";
       barcode.value = item.barcode || "";
       barcode.dataset.userOverride = "0";
       name.value    = item.item_name || "";
-      hsn.value     = item.hsn_code || "";
       department.value = String(item.department || "").toUpperCase();
+
+      if(preserveBillPricing){
+        if(!String(hsn.value || "").trim()) hsn.value = item.hsn_code || "";
+        if(String(gstp.value || "").trim() === "") gstp.value = item.gst_percent || "";
+
+        const tiers = extractStockTierPercents(item);
+        if(tiers.p1p !== "") p1p.value = tiers.p1p;
+        if(tiers.p2p !== "") p2p.value = tiers.p2p;
+        if(tiers.p3p !== "") p3p.value = tiers.p3p;
+
+        row.classList.remove("scan-row-review");
+        row.classList.add("scan-row-matched");
+        calculateRow(row);
+        updateStickyOldPrices(row, item);
+        return;
+      }
+
+      hsn.value     = item.hsn_code || "";
       gstp.value    = item.gst_percent || "";
 
       price.value   = item.purchase_price || item.landing || 0;
@@ -4093,6 +4111,7 @@ if (baseLanding > 0) {
           });
 
           if(row){
+            row.dataset.fromBillScan = "1";
             calculateRow(row, true);
             const needsCheck = !stockItem || Number(scanned.confidence || 0) < 0.65 || !itemCode || Boolean(scanned.note);
             row.classList.add(needsCheck ? "scan-row-review" : "scan-row-matched");

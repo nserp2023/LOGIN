@@ -2018,7 +2018,7 @@
 
                 <td><div class="row-actions">
                     ${
-                        (type === "sales" || type === "sales_pack")
+                        type === "sales"
                         ? reportIconButton("truck", s.status === "CANCELLED" ? "Cancelled bill" : "Open E-Way Bill", `openEWayBill(${s.id})`, { disabled:s.status === "CANCELLED", cssClass:"icon-eway" })
                         : ""
                     }
@@ -2208,8 +2208,13 @@
         }
 
         const type = document.getElementById("report_type").value;
-        if(type === "quotation" || type === "sales_order"){
-            alert("E-Way Bill is available only for Sales / Sales + Packing bills.");
+        if(type !== "sales"){
+            alert("E-Way Bill is available only for Sales bills.");
+            return;
+        }
+
+        if(row && String(row.salesman || "").trim().toUpperCase() === "VAJRA"){
+            alert("Item Mismatch");
             return;
         }
 

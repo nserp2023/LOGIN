@@ -673,6 +673,9 @@ function handleOverlayClick(){ if(document.getElementById('mobileModal').classLi
 
 const WELCOME_VOICE_TEXT = "വജ്ര ലൈറ്റ്സ് ആൻഡ് ഇലക്ട്രിക്കൽസിലേക്ക് സ്വാഗതം. ഇവിടെ കാണിച്ചിരിക്കുന്ന വിലയ്ക്ക് പുറമെ, ഓരോ ഐറ്റത്തിനും പ്രത്യേക അധിക ഡിസ്കൗണ്ടുകൾ ഉണ്ടാകും. അതിനാൽ നിങ്ങൾക്ക് ആവശ്യമുള്ള ഐറ്റങ്ങൾ എല്ലാം സെലക്ട് ചെയ്ത്, ആഡ് ടു കാർട്ട് ചെയ്ത് പ്രൊസീഡ് ചെയ്യൂ. പ്രൊസീഡ് ചെയ്തതിനു ശേഷം ഞങ്ങളുടെ ഷോപ്പിൽ നിന്നും പ്രത്യേക ഡിസ്കൗണ്ട് നൽകി നിങ്ങളെ ബന്ധപ്പെടുന്നതാണ്. നന്ദി.";
 let welcomeVoicePlaying = false;
+let welcomeVoiceStarting = false;
+let welcomeVoicePlayedThisVisit = false;
+let welcomeVoiceUnlockBound = false;
 
 function updateWelcomeVoiceButton(isPlaying){
   welcomeVoicePlaying = Boolean(isPlaying);
@@ -684,7 +687,35 @@ function updateWelcomeVoiceButton(isPlaying){
   label.textContent = welcomeVoicePlaying ? 'Stop Voice' : 'Discount Info';
 }
 
+function removeWelcomeVoiceUnlockListeners(){
+  if(!welcomeVoiceUnlockBound) return;
+  welcomeVoiceUnlockBound = false;
+  ['click', 'touchend', 'keydown'].forEach(evt => {
+    document.removeEventListener(evt, unlockWelcomeVoiceOnGesture, true);
+  });
+}
+
+function attachWelcomeVoiceUnlockListeners(){
+  if(welcomeVoiceUnlockBound || welcomeVoicePlayedThisVisit) return;
+  welcomeVoiceUnlockBound = true;
+  ['click', 'touchend', 'keydown'].forEach(evt => {
+    document.addEventListener(evt, unlockWelcomeVoiceOnGesture, { capture: true, passive: true });
+  });
+}
+
+function unlockWelcomeVoiceOnGesture(event){
+  if(welcomeVoicePlayedThisVisit || welcomeVoicePlaying || welcomeVoiceStarting){
+    removeWelcomeVoiceUnlockListeners();
+    return;
+  }
+  if(event && event.target && event.target.closest && event.target.closest('#welcomeVoiceBtn')){
+    return;
+  }
+  playWelcomeVoice({ fromAutoVisit: true });
+}
+
 function stopWelcomeVoice(){
+  welcomeVoiceStarting = false;
   const audio = document.getElementById('welcomeAudio');
   if(audio){
     audio.pause();
@@ -703,7 +734,11 @@ function playWelcomeVoiceFallback(){
     const utter = new SpeechSynthesisUtterance(WELCOME_VOICE_TEXT);
     utter.lang = 'ml-IN';
     utter.rate = 0.95;
-    utter.onstart = () => updateWelcomeVoiceButton(true);
+    utter.onstart = () => {
+      welcomeVoicePlayedThisVisit = true;
+      removeWelcomeVoiceUnlockListeners();
+      updateWelcomeVoiceButton(true);
+    };
     utter.onend = () => updateWelcomeVoiceButton(false);
     utter.onerror = () => updateWelcomeVoiceButton(false);
     window.speechSynthesis.speak(utter);
@@ -712,29 +747,72 @@ function playWelcomeVoiceFallback(){
   }
 }
 
-function playWelcomeVoice(){
+function playWelcomeVoice(options = {}){
+  const fromAutoVisit = Boolean(options && options.fromAutoVisit);
   const audio = document.getElementById('welcomeAudio');
   if(!audio){
+    welcomeVoicePlayedThisVisit = true;
+    removeWelcomeVoiceUnlockListeners();
     playWelcomeVoiceFallback();
     return;
   }
   try{
+    welcomeVoiceStarting = true;
     audio.currentTime = 0;
-    audio.onplay = () => updateWelcomeVoiceButton(true);
+    audio.onplay = () => {
+      welcomeVoiceStarting = false;
+      welcomeVoicePlayedThisVisit = true;
+      removeWelcomeVoiceUnlockListeners();
+      updateWelcomeVoiceButton(true);
+    };
     audio.onended = () => updateWelcomeVoiceButton(false);
     audio.onpause = () => {
       if(audio.ended || audio.currentTime === 0) updateWelcomeVoiceButton(false);
     };
     const playPromise = audio.play();
-    if(playPromise && typeof playPromise.catch === 'function'){
-      playPromise.catch(() => playWelcomeVoiceFallback());
+    if(playPromise && typeof playPromise.then === 'function'){
+      playPromise.then(() => {
+        welcomeVoiceStarting = false;
+        welcomeVoicePlayedThisVisit = true;
+        removeWelcomeVoiceUnlockListeners();
+      }).catch((err) => {
+        welcomeVoiceStarting = false;
+        if(fromAutoVisit && err && (err.name === 'NotAllowedError' || err.name === 'AbortError')){
+          updateWelcomeVoiceButton(false);
+          attachWelcomeVoiceUnlockListeners();
+          return;
+        }
+        welcomeVoicePlayedThisVisit = true;
+        removeWelcomeVoiceUnlockListeners();
+        playWelcomeVoiceFallback();
+      });
+    } else {
+      welcomeVoiceStarting = false;
+      welcomeVoicePlayedThisVisit = true;
+      removeWelcomeVoiceUnlockListeners();
     }
   }catch(_){
+    welcomeVoiceStarting = false;
+    if(fromAutoVisit){
+      updateWelcomeVoiceButton(false);
+      attachWelcomeVoiceUnlockListeners();
+      return;
+    }
+    welcomeVoicePlayedThisVisit = true;
+    removeWelcomeVoiceUnlockListeners();
     playWelcomeVoiceFallback();
   }
 }
 
+function triggerWelcomeVoiceOnVisit(){
+  if(welcomeVoicePlayedThisVisit) return;
+  updateWelcomeVoiceButton(false);
+  playWelcomeVoice({ fromAutoVisit: true });
+}
+
 function toggleWelcomeVoice(){
+  welcomeVoicePlayedThisVisit = true;
+  removeWelcomeVoiceUnlockListeners();
   if(welcomeVoicePlaying) stopWelcomeVoice();
   else playWelcomeVoice();
 }
@@ -745,6 +823,8 @@ function saveWelcomeMobile(){
   customerMobile = normalizedMobile(input.value);
   localStorage.setItem('vajra_customer_mobile', customerMobile);
   closePanels();
+  welcomeVoicePlayedThisVisit = true;
+  removeWelcomeVoiceUnlockListeners();
   playWelcomeVoice();
   showToast('Thank you. Select items, Add to Cart & Proceed for extra discounts!');
 }
@@ -788,6 +868,7 @@ function showToast(message){ const node=document.getElementById('toast'); node.t
 document.getElementById('year').textContent = new Date().getFullYear();
 renderCart();
 if(!validMobile(customerMobile)) setTimeout(()=>showModal('mobileModal'),350);
+else triggerWelcomeVoiceOnVisit();
 loadProducts();
 </script>
 </body>

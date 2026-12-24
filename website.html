@@ -760,6 +760,70 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
   color:#fff;padding:13px;font-weight:800;font-size:14px;
   box-shadow:0 6px 18px rgba(37,99,235,.25);
 }
+.loc-box{
+  background:#f8fafc;
+  border:1.5px solid var(--border);
+  border-radius:14px;
+  padding:11px;
+  margin-bottom:13px;
+}
+.loc-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin-bottom:7px;
+}
+.loc-head label{margin:0;font-size:12px;font-weight:800;color:#0f172a}
+.loc-opt{font-size:10.5px;font-weight:700;color:var(--text-muted)}
+.loc-btn{
+  width:100%;
+  border:1.5px dashed #3b82f6;
+  background:#eff6ff;
+  color:#1d4ed8;
+  border-radius:11px;
+  padding:10px 12px;
+  font-size:13px;
+  font-weight:800;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  transition:all .15s ease;
+}
+.loc-btn:hover{background:#dbeafe}
+.loc-btn:disabled{opacity:.65;cursor:wait}
+.loc-btn.captured{
+  border-style:solid;
+  border-color:#10b981;
+  background:#ecfdf5;
+  color:#047857;
+}
+.loc-status{
+  font-size:11.5px;
+  font-weight:600;
+  color:var(--text-muted);
+  margin-top:6px;
+  line-height:1.4;
+}
+.loc-status.err{color:var(--rose)}
+.loc-attached{
+  display:none;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin-top:8px;
+  padding:8px 10px;
+  border-radius:10px;
+  background:#fff;
+  border:1px solid #a7f3d0;
+  font-size:12px;
+  font-weight:700;
+  color:#065f46;
+}
+.loc-attached.show{display:flex;flex-wrap:wrap}
+.loc-attached a{color:#1d4ed8;text-decoration:underline;font-weight:800}
+.loc-clear{
+  border:none;background:#fee2e2;color:#b91c1c;
+  border-radius:7px;padding:4px 8px;font-size:11px;font-weight:800;
+}
 .error{color:var(--rose);font-size:12.5px;font-weight:700;min-height:18px;margin-top:8px}
 
 /* Lightbox & Toast */
@@ -956,10 +1020,26 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 
 <section class="modal" id="checkoutModal" aria-modal="true" role="dialog">
   <h2>Send Your Cart Enquiry</h2>
-  <p>We will receive your selected items and contact you shortly with our special extra shop discount &amp; final price.</p>
+  <p>We will receive your selected items and contact you shortly with our special extra shop discount &amp; delivery details.</p>
   <div class="field"><label for="customerName">Name (optional)</label><input id="customerName" maxlength="100" autocomplete="name" placeholder="Your name"></div>
   <div class="field"><label for="checkoutMobile">Mobile number</label><div class="phone-field"><span>+91</span><input id="checkoutMobile" inputmode="numeric" maxlength="10" autocomplete="tel" placeholder="10-digit mobile number"></div></div>
-  <div class="field"><label for="customerNote">Message (optional)</label><textarea id="customerNote" rows="3" maxlength="500" placeholder="Delivery place, preferred brand, or any question"></textarea></div>
+  <div class="loc-box">
+    <div class="loc-head">
+      <label>Delivery Location (Google Maps)</label>
+      <span class="loc-opt">For Direct Delivery</span>
+    </div>
+    <button type="button" class="loc-btn" id="shareLocBtn" onclick="captureCustomerLocation()">📍 Share Exact GPS Location</button>
+    <div class="loc-status" id="locStatus">Tap to attach your exact Google Maps pin for easy delivery (or enter address below).</div>
+    <div class="loc-attached" id="locAttached">
+      <span>✓ Exact GPS Pin Attached</span>
+      <span style="display:inline-flex;align-items:center;gap:8px">
+        <a id="locPreviewLink" href="#" target="_blank" rel="noopener">View Map ↗</a>
+        <button type="button" class="loc-clear" onclick="clearCapturedLocation()">Remove</button>
+      </span>
+    </div>
+  </div>
+  <div class="field"><label for="customerAddress">Delivery / Courier Address (optional)</label><textarea id="customerAddress" rows="2" maxlength="280" placeholder="House / Shop name, Place, Landmark, Pincode (for courier or shop delivery)"></textarea></div>
+  <div class="field"><label for="customerNote">Message / Note (optional)</label><textarea id="customerNote" rows="2" maxlength="200" placeholder="Preferred brand, delivery time, or any question"></textarea></div>
   <button type="button" class="primary" id="submitCheckout" onclick="submitCheckout()">Submit Enquiry</button>
   <div class="error" id="checkoutError"></div>
 </section>
@@ -1342,9 +1422,17 @@ function showModal(id){ closePanels(); document.getElementById('pageOverlay').cl
 function handleOverlayClick(){ if(document.getElementById('mobileModal').classList.contains('show') && !validMobile(customerMobile)) return; closePanels(); }
 
 const WELCOME_VOICE_TEXT = "വജ്ര ലൈറ്റ്സ് ആൻഡ് ഇലക്ട്രിക്കൽസിലേക്ക് സ്വാഗതം. ഇവിടെ കാണിച്ചിരിക്കുന്ന വിലയ്ക്ക് പുറമെ, ഓരോ ഐറ്റത്തിനും പ്രത്യേക അധിക ഡിസ്കൗണ്ടുകൾ ഉണ്ടാകും. അതിനാൽ നിങ്ങൾക്ക് ആവശ്യമുള്ള ഐറ്റങ്ങൾ എല്ലാം സെലക്ട് ചെയ്ത്, ആഡ് ടു കാർട്ട് ചെയ്ത് പ്രൊസീഡ് ചെയ്യൂ. പ്രൊസീഡ് ചെയ്തതിനു ശേഷം ഞങ്ങളുടെ ഷോപ്പിൽ നിന്നും പ്രത്യേക ഡിസ്കൗണ്ട് നൽകി നിങ്ങളെ ബന്ധപ്പെടുന്നതാണ്. നന്ദി.";
+const WELCOME_VOICE_SESSION_KEY = 'vajra_welcome_voice_played_session';
+function hasPlayedWelcomeVoiceThisSession(){
+  try{ return sessionStorage.getItem(WELCOME_VOICE_SESSION_KEY) === '1'; }catch(_){ return false; }
+}
+function markWelcomeVoicePlayedThisSession(){
+  welcomeVoicePlayedThisVisit = true;
+  try{ sessionStorage.setItem(WELCOME_VOICE_SESSION_KEY, '1'); }catch(_){}
+}
 let welcomeVoicePlaying = false;
 let welcomeVoiceStarting = false;
-let welcomeVoicePlayedThisVisit = false;
+let welcomeVoicePlayedThisVisit = hasPlayedWelcomeVoiceThisSession();
 let welcomeVoiceUnlockBound = false;
 
 function updateWelcomeVoiceButton(isPlaying){
@@ -1366,7 +1454,7 @@ function removeWelcomeVoiceUnlockListeners(){
 }
 
 function attachWelcomeVoiceUnlockListeners(){
-  if(welcomeVoiceUnlockBound || welcomeVoicePlayedThisVisit) return;
+  if(welcomeVoiceUnlockBound || welcomeVoicePlayedThisVisit || hasPlayedWelcomeVoiceThisSession()) return;
   welcomeVoiceUnlockBound = true;
   ['click', 'touchend', 'keydown'].forEach(evt => {
     document.addEventListener(evt, unlockWelcomeVoiceOnGesture, { capture: true, passive: true });
@@ -1374,7 +1462,7 @@ function attachWelcomeVoiceUnlockListeners(){
 }
 
 function unlockWelcomeVoiceOnGesture(event){
-  if(welcomeVoicePlayedThisVisit || welcomeVoicePlaying || welcomeVoiceStarting){
+  if(welcomeVoicePlayedThisVisit || hasPlayedWelcomeVoiceThisSession() || welcomeVoicePlaying || welcomeVoiceStarting){
     removeWelcomeVoiceUnlockListeners();
     return;
   }
@@ -1405,7 +1493,7 @@ function playWelcomeVoiceFallback(){
     utter.lang = 'ml-IN';
     utter.rate = 0.95;
     utter.onstart = () => {
-      welcomeVoicePlayedThisVisit = true;
+      markWelcomeVoicePlayedThisSession();
       removeWelcomeVoiceUnlockListeners();
       updateWelcomeVoiceButton(true);
     };
@@ -1421,7 +1509,7 @@ function playWelcomeVoice(options = {}){
   const fromAutoVisit = Boolean(options && options.fromAutoVisit);
   const audio = document.getElementById('welcomeAudio');
   if(!audio){
-    welcomeVoicePlayedThisVisit = true;
+    markWelcomeVoicePlayedThisSession();
     removeWelcomeVoiceUnlockListeners();
     playWelcomeVoiceFallback();
     return;
@@ -1431,7 +1519,7 @@ function playWelcomeVoice(options = {}){
     audio.currentTime = 0;
     audio.onplay = () => {
       welcomeVoiceStarting = false;
-      welcomeVoicePlayedThisVisit = true;
+      markWelcomeVoicePlayedThisSession();
       removeWelcomeVoiceUnlockListeners();
       updateWelcomeVoiceButton(true);
     };
@@ -1443,7 +1531,7 @@ function playWelcomeVoice(options = {}){
     if(playPromise && typeof playPromise.then === 'function'){
       playPromise.then(() => {
         welcomeVoiceStarting = false;
-        welcomeVoicePlayedThisVisit = true;
+        markWelcomeVoicePlayedThisSession();
         removeWelcomeVoiceUnlockListeners();
       }).catch((err) => {
         welcomeVoiceStarting = false;
@@ -1452,13 +1540,13 @@ function playWelcomeVoice(options = {}){
           attachWelcomeVoiceUnlockListeners();
           return;
         }
-        welcomeVoicePlayedThisVisit = true;
+        markWelcomeVoicePlayedThisSession();
         removeWelcomeVoiceUnlockListeners();
         playWelcomeVoiceFallback();
       });
     } else {
       welcomeVoiceStarting = false;
-      welcomeVoicePlayedThisVisit = true;
+      markWelcomeVoicePlayedThisSession();
       removeWelcomeVoiceUnlockListeners();
     }
   }catch(_){
@@ -1468,20 +1556,20 @@ function playWelcomeVoice(options = {}){
       attachWelcomeVoiceUnlockListeners();
       return;
     }
-    welcomeVoicePlayedThisVisit = true;
+    markWelcomeVoicePlayedThisSession();
     removeWelcomeVoiceUnlockListeners();
     playWelcomeVoiceFallback();
   }
 }
 
 function triggerWelcomeVoiceOnVisit(){
-  if(welcomeVoicePlayedThisVisit) return;
   updateWelcomeVoiceButton(false);
+  if(welcomeVoicePlayedThisVisit || hasPlayedWelcomeVoiceThisSession()) return;
   playWelcomeVoice({ fromAutoVisit: true });
 }
 
 function toggleWelcomeVoice(){
-  welcomeVoicePlayedThisVisit = true;
+  markWelcomeVoicePlayedThisSession();
   removeWelcomeVoiceUnlockListeners();
   if(welcomeVoicePlaying) stopWelcomeVoice();
   else playWelcomeVoice();
@@ -1493,16 +1581,116 @@ function saveWelcomeMobile(){
   customerMobile = normalizedMobile(input.value);
   localStorage.setItem('vajra_customer_mobile', customerMobile);
   closePanels();
-  welcomeVoicePlayedThisVisit = true;
-  removeWelcomeVoiceUnlockListeners();
-  playWelcomeVoice();
+  updateWelcomeVoiceButton(false);
+  if(!welcomeVoicePlayedThisVisit && !hasPlayedWelcomeVoiceThisSession()){
+    markWelcomeVoicePlayedThisSession();
+    removeWelcomeVoiceUnlockListeners();
+    playWelcomeVoice();
+  }
   showToast('Thank you! Select items, Add to Cart & Proceed for extra discounts!');
+}
+
+let capturedLocation = null;
+
+function updateLocationUI(){
+  const btn = document.getElementById('shareLocBtn');
+  const status = document.getElementById('locStatus');
+  const attached = document.getElementById('locAttached');
+  const preview = document.getElementById('locPreviewLink');
+  if(!btn || !status || !attached) return;
+  if(capturedLocation && capturedLocation.mapsUrl){
+    btn.classList.add('captured');
+    btn.textContent = '✓ Location Attached · Tap to Refresh GPS';
+    status.classList.remove('err');
+    const accText = capturedLocation.accuracy ? ` (±${Math.round(capturedLocation.accuracy)}m accuracy)` : '';
+    status.textContent = `Google Maps delivery pin ready${accText}.`;
+    if(preview) preview.href = capturedLocation.mapsUrl;
+    attached.classList.add('show');
+  } else {
+    btn.classList.remove('captured');
+    btn.textContent = '📍 Share Exact GPS Location';
+    status.classList.remove('err');
+    status.textContent = 'Tap to attach your exact Google Maps pin for easy delivery (or enter address below).';
+    attached.classList.remove('show');
+  }
+}
+
+function clearCapturedLocation(){
+  capturedLocation = null;
+  updateLocationUI();
+}
+
+function captureCustomerLocation(){
+  const btn = document.getElementById('shareLocBtn');
+  const status = document.getElementById('locStatus');
+  if(!navigator.geolocation){
+    if(status){
+      status.classList.add('err');
+      status.textContent = 'GPS location is not supported on this browser. Please type your delivery address below.';
+    }
+    return;
+  }
+  if(btn){ btn.disabled = true; btn.textContent = '⏳ Getting exact GPS location...'; }
+  if(status){ status.classList.remove('err'); status.textContent = 'Please allow location permission on your phone/browser...'; }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      const lat = Number(pos.coords.latitude).toFixed(6);
+      const lng = Number(pos.coords.longitude).toFixed(6);
+      capturedLocation = {
+        lat,
+        lng,
+        accuracy: pos.coords.accuracy || 0,
+        mapsUrl: `https://maps.google.com/?q=${lat},${lng}`
+      };
+      if(btn) btn.disabled = false;
+      updateLocationUI();
+      showToast('Exact Google Maps location attached!');
+    },
+    err => {
+      if(btn) btn.disabled = false;
+      updateLocationUI();
+      if(status){
+        status.classList.add('err');
+        if(err && err.code === 1){
+          status.textContent = 'Location permission denied. Please type your delivery address below or allow GPS in browser settings.';
+        } else if(err && err.code === 3){
+          status.textContent = 'GPS timed out. Tap again or type your delivery address below.';
+        } else {
+          status.textContent = 'Could not detect GPS location. Please type your delivery address below.';
+        }
+      }
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+  );
+}
+
+function buildEnquiryNote(addressVal, noteVal, loc){
+  const locLine = loc && loc.mapsUrl ? `Location: ${loc.mapsUrl}` : '';
+  const addrClean = String(addressVal || '').replace(/\s+/g, ' ').trim();
+  const noteClean = String(noteVal || '').replace(/\s+/g, ' ').trim();
+  const parts = [];
+  if(locLine) parts.push(locLine);
+  // Reserve full space for Google Maps URL so it is never truncated within 500 chars
+  const remainingForText = Math.max(0, 495 - (locLine ? locLine.length + 1 : 0));
+  if(addrClean && noteClean){
+    const addrBudget = Math.min(addrClean.length, Math.max(120, remainingForText - 120));
+    const addrPart = `Address: ${addrClean.slice(0, addrBudget)}`;
+    parts.push(addrPart);
+    const noteBudget = Math.max(0, remainingForText - addrPart.length - 8);
+    if(noteBudget > 5) parts.push(`Note: ${noteClean.slice(0, noteBudget)}`);
+  } else if(addrClean){
+    parts.push(`Address: ${addrClean.slice(0, Math.max(0, remainingForText - 9))}`);
+  } else if(noteClean){
+    parts.push(locLine ? `Note: ${noteClean.slice(0, Math.max(0, remainingForText - 6))}` : noteClean.slice(0, 500));
+  }
+  return parts.join('\n').slice(0, 500) || null;
 }
 
 function openCheckout(){
   if(!cart.length) return;
   document.getElementById('checkoutMobile').value = customerMobile;
   document.getElementById('checkoutError').textContent = '';
+  updateLocationUI();
   showModal('checkoutModal');
 }
 
@@ -1515,10 +1703,13 @@ async function submitCheckout(){
   try{
     const items=cart.slice(0,100).map(item=>({product_id:String(item.product_id||'').slice(0,100),item_code:String(item.item_code||'').slice(0,100),item_name:String(item.item_name||'').slice(0,250),quantity:Math.max(1,Math.min(999,Math.floor(Number(item.quantity)||1))),displayed_price:Math.max(0,Math.min(100000000,Number(item.displayed_price)||0)),image_url:String(item.image_url||'').slice(0,1500)}));
     const estimatedTotal=items.reduce((sum,item)=>sum+item.displayed_price*item.quantity,0);
+    const addressVal = document.getElementById('customerAddress')?.value || '';
+    const noteVal = document.getElementById('customerNote')?.value || '';
+    const combinedNote = buildEnquiryNote(addressVal, noteVal, capturedLocation);
     const {error}=await window.sbcc.from('website_enquiries').insert({
       customer_name:(document.getElementById('customerName').value||'').trim().slice(0,100)||null,
       mobile:'91'+normalizedMobile(mobileInput.value),
-      note:(document.getElementById('customerNote').value||'').trim().slice(0,500)||null,
+      note:combinedNote,
       items,
       item_count:items.reduce((sum,item)=>sum+item.quantity,0),
       estimated_total:estimatedTotal,
@@ -1526,6 +1717,9 @@ async function submitCheckout(){
     });
     if(error) throw error;
     customerMobile=normalizedMobile(mobileInput.value); localStorage.setItem('vajra_customer_mobile',customerMobile);
+    if(document.getElementById('customerAddress')) document.getElementById('customerAddress').value = '';
+    if(document.getElementById('customerNote')) document.getElementById('customerNote').value = '';
+    clearCapturedLocation();
     cart=[]; saveCart(); closePanels();
     showToast('Enquiry submitted! We will contact you shortly with your special discount.');
   }catch(err){ errorBox.textContent=err.message; }
